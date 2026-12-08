@@ -1,456 +1,288 @@
-# ResQNet
+# ResQNet — Emergency Response & Operations Coordination Platform
+
+> **Disclaimer:** ResQNet is an educational software engineering and portfolio platform designed to model emergency coordination workflows. It is **not** a certified or operational emergency service. In any real emergency, always contact official emergency services immediately (such as `112`, `911`, or local authorities).
+
+**ResQNet** is a full-stack emergency incident reporting, triage, dispatch, and facility coordination platform built on the MERN stack (**MongoDB, Express.js, React, Node.js**) with **Socket.IO** real-time synchronisation, **GridFS** binary media storage, and **Leaflet** geospatial mapping. It unifies citizens, Emergency Operations Center (EOC) operators, field rescue teams, and medical/shelter facility managers around a single strongly consistent operational state machine.
+
+---
+
+## Table of Contents
+
+1. [Core Capabilities & User Workflows](#1-core-capabilities--user-workflows)
+2. [System Architecture](#2-system-architecture)
+3. [Incident Lifecycle, Severity & Trust Scoring](#3-incident-lifecycle-severity--trust-scoring)
+4. [Security, Authentication & Data Privacy](#4-security-authentication--data-privacy)
+5. [Real-Time Synchronisation & Offline Resilience](#5-real-time-synchronisation--offline-resilience)
+6. [API Overview & Contract](#6-api-overview--contract)
+7. [Repository Structure](#7-repository-structure)
+8. [Local Development Setup](#8-local-development-setup)
+9. [Automated Testing, Linting & Quality Checks](#9-automated-testing-linting--quality-checks)
+10. [Administration, Seeding & Database Migrations](#10-administration-seeding--database-migrations)
 
-A real-time emergency response platform built with the MERN stack.
+---
+
+## 1. Core Capabilities & User Workflows
+
+ResQNet enforces strict role-based workspaces across five primary user groups:
+
+### Public & Anonymous Visitors (`/`, `/alerts`, `/preparedness`, `/accessibility`, `/privacy`)
+- **Public Emergency Broadcasts (`/alerts`):** Anonymous access to active public alerts (`GET /api/v1/alerts/active`) with live updates and explicit error/retry states so network failures are never misrepresented as an all-clear.
+- **Preparedness, Accessibility & Privacy Guides:** Static operational guidance, accessibility reference (`/help/accessibility`), and platform privacy guarantees.
 
-ResQNet connects citizens, emergency control teams, rescue teams, hospitals, and shelters through a single platform. Citizens can report incidents, emergency teams can monitor and manage them, and facility information can be updated in real time.
+### Citizens (`/citizen`, `/citizen/report`, `/citizen/facilities`, `/profile`)
+- **Incident & One-Tap SOS Reporting:** Submit categorized emergencies (`medical`, `fire`, `structural`, `flood`, `earthquake`, `other`) or critical SOS reports using an interactive geospatial `LocationPicker` (decoupled from device GPS fallback coordinates), urgency selector, affected-headcount entry, and photo evidence uploads (stored in MongoDB GridFS).
+- **Idempotent Submissions:** Automatic `Idempotency-Key` request headers prevent duplicate incidents on unstable mobile networks or double submissions.
+- **Citizen Dashboard & Tracking:** Track personal reports in real time, monitor responder dispatch status, and inspect nearby operational hospitals and relief shelters (`/citizen/facilities`).
+- **Crowd Verification:** Eligible nearby citizens (account age ≥ 24 hours, within 10 km, non-reporter) can corroborate or flag active incidents (`confirm` / `reject` / `unsure`).
+- **Safety Guidance Assistant:** Interactive citizen assistant providing category-specific immediate safety instructions while collecting emergency information.
 
-The project focuses on building a practical emergency-response workflow with authentication, role-based access, live maps, real-time updates, AI-assisted incident analysis, and incident verification.
+### Emergency Operations Center — EOC & Admin (`/eoc`, `/eoc/incidents/:id`, `/eoc/verification`, `/eoc/directory`, `/eoc/broadcasts`)
+- **Operations Console & Live Triage Queue:** View prioritised active incidents alongside multi-facet operational metrics (`/api/v1/incidents/summary` excluding rejected and merged noise), trust score breakdowns, and automated category/severity recommendations.
+- **Incident Command Workspace:** Execute auditable state transitions (`verify`, `assign`, `escalate`, `resolve`, `reject`, `close`, `reopen`), override effective severity or category with mandatory reasons, review duplicate candidates, merge confirmed duplicates safely, and reverse mistakes via `unmerge`.
+- **Rescue Dispatch & Fleet Coordination:** Assign available rescue teams to verified or open incidents (`PUT /api/v1/incidents/:id/assignment`), inspect active team workloads, or reassign responders.
+- **Natural-Language Operational Query Assistant:** Translates natural-language operator queries (for example, `"show highly trusted flood incidents"` or `"not verified sos unassigned"`) into structured filter queries.
+- **Organisation Verification Queue & Responder Directory:** Inspect responder/facility proof documents stored privately in GridFS, approve or reject pending registrations, and browse operational responders.
+- **Emergency Broadcasts:** Publish severity-tagged public advisories and dismiss active broadcasts.
 
-## Features
+### Field Rescue Teams (`/rescue`, `/rescue/incidents/:id`)
+- **Dispatch & Claim Queue:** View assigned incidents and optionally self-claim verified open incidents (governed by `RESCUE_SELF_CLAIM` and `MAX_ACTIVE_ASSIGNMENTS`).
+- **Mission Execution:** Advance incident states through field execution milestones (`dispatched` → `en_route` → `on_scene` → `resolved` or `escalated`) with conflict-safe revision checks and coordinate navigation links.
+
+### Medical & Shelter Facilities (`/hospital`, `/shelter`)
+- **Facility Capacity Console:** Manage hospital beds and shelter capacity (`available`, `occupied`, `capacity`, open/closed operational status) using atomic delta adjustments (`+1`/`-1`) or explicit capacity updates.
+- **Draft Protection:** Local edits remain isolated from incoming real-time cache refreshes so live socket broadcasts never overwrite an operator's unsaved form values.
+
+---
 
-### Authentication and Access Control
+## 2. System Architecture
 
-- JWT-based authentication with access and refresh tokens
-- Role-based access control
-- Separate access for:
-  - Citizen
-  - Emergency Control Center
-  - Rescue Team
-  - Hospital
-  - Shelter
-- Protected frontend routes and backend authorization middleware
+### Backend — Layered Modular Monolith (`backend/src/`)
+The backend uses Express.js, Mongoose 8, and Socket.IO 4 structured into four strictly enforced dependency layers verified statically via ESLint (`backend/eslint.config.js`):
 
-### Incident Reporting
+```
+http/ (Controllers, Routes, Zod Schemas, Middleware, Presenters)
+  └──▶ application/ (Use-Case Services & Orchestration)
+         ├──▶ domain/ (Pure Business Rules — zero Express/Mongoose/Socket imports)
+         └──▶ adapters/ (Mongoose Repositories, GridFS, Classifier Engines, Socket.IO)
+```
 
-- Citizens can submit SOS alerts and incident reports
-- Reports include location, category, severity, description, and supporting information
-- Incidents are displayed on an interactive Leaflet map
-- OpenStreetMap is used for map data, so no paid map API key is required
+1. **`domain/`:** Framework-independent rules for incident state transitions, severity floors, Wilson trust math, duplicate scoring, permission checks, password validation, facility capacity invariants, and query parsing.
+2. **`application/`:** Stateless use-case services returning `{ result, events }` tuples (`incidentService`, `voteService`, `duplicateAdvisor`, `sessionService`, `authService`, `verificationService`, `facilityService`, `alertService`, `fileService`, `enrichmentService`, `assistantService`).
+3. **`adapters/`:** Persistence models (`User`, `Session`, `Incident`, `IncidentVote`, `Facility`, `Alert`) and conditional-update repositories (`incidentRepository`), MongoDB `uploads` GridFS bucket, pluggable classification providers (`ruleClassifier` v2 + optional opt-in external Gemini HTTP adapter), and room-isolated Socket.IO server (`rooms`, `eventPublisher`).
+4. **`http/`:** Request-ID propagation (`X-Request-Id`), Zod `.strict()` schema validation (`validate.js` writing exclusively to `req.valid`), centralised `AppError` handling (`mapDomainError`, `errorHandler`), role-specific response presenters, `/api/v1/*` routes, and backwards-compatible `/api/*` adapters.
 
-### AI-Assisted Incident Analysis
+### Frontend — Feature-Based SPA (`frontend/src/`)
+Built with React 18, Vite 5, Tailwind CSS, TanStack Query 5, React Router 6, and Leaflet:
+- **Centralized Networking (`lib/apiClient.js`, `lib/queryClient.js`, `lib/socketClient.js`):** Single Axios instance with single-flight refresh locking (`navigator.locks` with `BroadcastChannel` fallback), TanStack Query server-state caching, and a singleton Socket.IO connection with reconnect resynchronisation.
+- **Route-Level Code Splitting (`app/routes.jsx`):** Every page component is loaded via `React.lazy()` and wrapped in an `ErrorBoundary`, ensuring lean initial bundle delivery (`check-bundle.mjs`).
+- **Shared Accessibility & UI Primitives (`shared/components/`):** `QueryState` (distinguishing loading, empty, and error states), `LiveRegion` (`aria-live` announcements), accessible modal `ReasonDialog`, and blob-fetching `AuthenticatedImage`.
 
-- Incident descriptions can be analyzed using Google Gemini
-- The AI service helps identify:
-  - Incident category
-  - Severity
-  - Approximate number of affected people
-  - Recommended response information
-- A rule-based fallback is included so the application can still work when an external AI API is unavailable
+---
 
-### Duplicate Incident Detection
+## 3. Incident Lifecycle, Severity & Trust Scoring
 
-The backend checks whether a newly submitted report is likely to describe an existing incident.
+### Incident State Machine (`domain/incident/stateMachine.js`)
+Every status change passes through a centralised transition table (`T1–T14`) enforcing allowed source/target states, caller roles, assignee requirements, mandatory reason strings, and optimistic concurrency (`revision` match):
 
-The current approach combines:
+- **Core States:** `unverified`, `verified`, `assigned`, `dispatched`, `en_route`, `on_scene`, `escalated`, `resolved`, `rejected`, `merged`, `closed`
+- **Backend-Computed UI Affordances:** Presenters return `allowedActions[]` on every incident response so client views render only permitted transitions for the authenticated user and current revision.
+- **Concurrency Safety:** Claims, assignments, occupancy updates, and state transitions execute atomic conditional MongoDB `findOneAndUpdate` queries combining `_id`, `revision`, and invariant predicates (e.g., `assignedTeamId: null`), returning HTTP `409 Conflict` when another actor wins a race.
 
-- Geographic proximity
-- Text similarity
-- Jaccard similarity over incident text
+### Severity Policy (`domain/incident/severityPolicy.js`)
+- Separates reporter urgency, SOS floor (`high`), non-authoritative automated triage suggestion (raise-only; cannot downgrade below reporter urgency or the SOS floor), and EOC overrides.
+- Derives `effectiveSeverity` deterministically from those inputs.
 
-This avoids requiring a separate vector database for the current project.
+### Five-Signal Trust Score (`domain/incident/trustPolicy.js`)
+- Computes incident reliability (`0–100`) exclusively on the server across five signals:
+  1. **Proximity** (`25` pts)
+  2. **Reporter Reputation** (`20` pts)
+  3. **Crowd Corroboration** (`25` pts via Wilson lower confidence bound over weighted votes in `IncidentVote`)
+  4. **Authority Decision** (`15` pts, decoupled from incident lifecycle status)
+  5. **Automated Classifier Confidence** (`15` pts)
+- Enforces an uncorroborated ceiling of **70** unless independent crowd confirmation or authority verification is present.
+- Derived fields (`isEscalated`, `effectiveSeverity`, `crowdSummary`, `trust`) are computed deterministically on write rather than trusting client payload properties.
 
-### Real-Time Updates
+### Advisory Duplicate Detection (`domain/incident/duplicatePolicy.js`)
+- Evaluates spatial proximity, category match, and temporal overlap (`DUPLICATE_WINDOW_HOURS`) while excluding `rejected` and `merged` records.
+- Suggestions are strictly advisory (`status: 'pending' | 'dismissed' | 'accepted'`); an EOC operator explicitly inspects, merges, or reverses (`unmerge`) incidents without risking silent data loss.
 
-Socket.IO is used for real-time communication.
+### Automated Incident Triage & Query Assistant
+- By default, `ruleClassifier` performs deterministic local text classification using word-boundary tokenization, negation propagation (e.g., excluding `"no fire or smoke"`), bigram scoring, and headcount extraction.
+- Optional asynchronous classification via Google Gemini can be enabled strictly as a non-authoritative advisory signal with strict request timeouts, concurrency limits, daily quotas, control-character stripping, prompt XML escaping, and PII redaction (`minimiseForExternalAi`).
 
-Dashboards can receive updates when:
+---
 
-- A new incident is reported
-- An incident status changes
-- A facility updates its capacity
-- An emergency broadcast is created or removed
-- Other operational information changes
+## 4. Security, Authentication & Data Privacy
 
-This allows different users to see important updates without continuously polling the server.
+- **Multi-Session Refresh Rotation:** Login issues a short-lived signed JWT access token (`15m` default) alongside an opaque `HttpOnly` refresh cookie whose SHA-256 hash is tracked per device in the `sessions` collection. Refresh requests validate the `Origin` header, rotate the token with a 15-second concurrency grace window, and revoke the entire session token family if token replay is detected outside the grace window.
+- **Account Protection & Passwords:** Passwords enforce a 10–72 byte UTF-8 length bound and are checked against a denylist of compromised passwords (`common-passwords.txt`), hashed with bcrypt (cost 12), and protected against timing-based account enumeration during login.
+- **Public Registration Scope:** Public signup permits `citizen`, `rescue_team`, `hospital`, and `shelter` accounts (`rescue_team`, `hospital`, and `shelter` require EOC document verification); higher-privilege roles (`eoc`, `admin`) can only be assigned via database administration scripts.
+- **Object & Property-Level Authorization:** Incident and facility endpoints project documents through role-aware presenters (`toPublic`, `toCitizen`, `toRescue`, `toEoc`, `toPublicFacility`), hiding reporter PII and internal notes from unauthorized readers and rounding public coordinates to 3 decimal places.
+- **Injection, Rate Limiting & File Safety:**
+  - Strict Zod schemas validate all body, query, and parameter objects (`whitelist` only; controllers cannot access raw `req.body`, `req.query`, or `req.params`).
+  - Proxy-aware rate limiting (`TRUST_PROXY`), CORS exact-origin validation (wildcards blocked), and Helmet security headers.
+  - GridFS uploads inspect file magic bytes (`PNG`, `JPEG`, `PDF`), enforce a 5 MB per-file cap and 300 MB global quota, restrict document downloads by ownership/EOC role, and serve files with `X-Content-Type-Options: nosniff`.
+- **Clean Error Boundaries:** Infrastructure/database failures return `503 SERVICE_UNAVAILABLE` rather than triggering misleading `401` client logouts; production responses never leak stack traces or internal database messages.
 
-### Emergency Control Center
+---
 
-The emergency control dashboard provides:
+## 5. Real-Time Synchronisation & Offline Resilience
 
-- Live incident map
-- Incident list
-- Incident severity and category
-- Incident verification status
-- Incident status management
-- AI-generated incident summaries
-- Resource recommendations
-- Emergency broadcasts
-- Facility and emergency contact information
+- **Authenticated Rooms (`adapters/realtime/rooms.js`):** Socket connections authenticate on handshake, verify origin allowlists, join role-authorized rooms (`eoc`, `team:<id>`, `user:<id>`, `public`), enforce connection limits, and schedule clean disconnect/re-authentication checks on token expiry.
+- **Thin Events & Cache Patching:** Events (`incident:changed`, `alert:changed`, `facility:changed`) carry minimal DTOs and revision numbers. Clients compare incoming revisions against cached TanStack Query entries to drop stale updates, invalidate selectively, pause polling while healthy, and run catch-up resyncs upon reconnection.
+- **Service Worker (`frontend/public/sw.js`):** Enforces CORS tile requests and maintains a bounded 1,500-entry LRU offline map tile cache.
 
-Incident status can move through the response workflow:
+---
 
-`Reported → Acknowledged → Dispatched → In Progress → Resolved`
+## 6. API Overview & Contract
 
-### Rescue Team Dashboard
+The versioned REST API is served under **`/api/v1`** and documented in OpenAPI 3.1 at [docs/api/openapi.yaml](docs/api/openapi.yaml):
 
-Rescue teams can:
+| Group | Base Path | Key Endpoints |
+|---|---|---|
+| **Health** | `/api/v1/health` | `GET /live`, `GET /ready` |
+| **Auth & Sessions** | `/api/v1/auth` | `POST /register`, `/login`, `/refresh`, `/logout`, `/logout-all`, `GET /me`, `GET /sessions`, `DELETE /sessions/:sid` |
+| **Incidents** | `/api/v1/incidents` | `GET /`, `GET /summary`, `GET /:id`, `POST /` (with `Idempotency-Key`) |
+| **Incident Commands** | `/api/v1/incidents/:id` | `POST /transitions`, `POST /claim`, `PUT/DELETE /assignment`, `PUT/DELETE /votes/me`, `POST /authority-decisions`, `POST /severity-override`, `POST /category-override` |
+| **Duplicates** | `/api/v1/incidents/:id` | `GET /duplicate-candidates`, `POST /duplicate-suggestion/dismiss`, `POST /merge`, `POST /unmerge` |
+| **Teams** | `/api/v1/teams` | `GET /` (EOC team workload & availability lookup) |
+| **Facilities** | `/api/v1/facilities` | `GET /public`, `GET /`, `GET /mine`, `POST /`, `PATCH /:id`, `PATCH /:id/occupancy` |
+| **Verification** | `/api/v1` | `POST /me/verification-document`, `GET /verification/submissions`, `GET /verification/submissions/:userId/document`, `POST /verification/submissions/:userId/decision` |
+| **Files & Alerts** | `/api/v1` | `POST /uploads`, `GET /files/:fileId`, `GET /alerts/active`, `GET/POST /alerts`, `PATCH /alerts/:id/dismiss` |
+| **Classification & Assistant** | `/api/v1` | `POST /ai/classify`, `POST /assistant/messages` |
 
-- View assigned incidents
-- View available high-priority incidents
-- Self-assign suitable incidents
-- Track incident progress
-- Receive real-time updates
+Legacy `/api/*` endpoints remain mapped in [backend/src/http/routes/legacy/index.js](backend/src/http/routes/legacy/index.js) through the same application services and presenters.
 
-### Hospital and Shelter Management
+---
 
-Facility users can register and manage their facility information.
-
-The platform supports:
-
-- Hospital registration
-- Shelter registration
-- Bed/capacity information
-- Occupancy updates
-- Facility contact information
-- Real-time capacity updates on operational dashboards
-
-### Incident Trust and Verification
-
-The project includes a trust-score system for incident verification.
-
-The score considers multiple signals:
-
-- GPS consistency
-- Crowd confirmation/dispute
-- Authority verification
-- AI confidence
-
-Incidents can move through states such as:
-
-`Pending → Suspicious → Verified → Highly Trusted`
-
-Users can provide confirmation or dispute information, while authorized emergency personnel can verify or reject reports.
-
-### Organization Verification
-
-Organization accounts can provide verification documents during registration.
-
-Emergency control users can review the submitted information and approve or reject the organization.
-
-### Interactive Emergency Map
-
-Incidents are represented on the map according to their category and risk level.
-
-Examples include:
-
-- Flood
-- Fire
-- Medical emergency
-- Other emergency categories
-
-Critical incidents can be highlighted on the map, while resolved or rejected incidents are visually de-emphasized.
-
-### Emergency Broadcasts
-
-The emergency control center can send a high-risk notification to connected users.
-
-The notification appears in the application in real time and can be removed when the situation is no longer active.
-
-### Emergency Contact Directory
-
-The emergency control dashboard provides a centralized view of:
-
-- Hospitals
-- Shelters
-- Rescue teams
-- Other registered emergency organizations
-- Contact information
-- Current facility capacity
-
-### Resource Recommendations
-
-The system provides a response checklist for incidents.
-
-The recommendations are generated using deterministic rules based on incident category and severity rather than allowing an LLM to invent operational quantities.
-
-This keeps the response logic predictable and easier to validate.
-
-### Assistant
-
-A role-aware assistant is available from the application.
-
-For citizens, it can provide basic emergency guidance and relevant shelter information.
-
-For emergency control users, it can help search incidents using natural-language queries.
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Frontend | React 18, Vite |
-| Styling | Tailwind CSS |
-| Routing | React Router |
-| Server State | TanStack Query |
-| Maps | Leaflet, React Leaflet, OpenStreetMap |
-| Backend | Node.js, Express.js |
-| Database | MongoDB, Mongoose |
-| Authentication | JWT |
-| Real-Time Communication | Socket.IO |
-| AI | Google Gemini with rule-based fallback |
-| Deployment | Vercel, Render/Railway, MongoDB Atlas |
-
-## Project Structure
+## 7. Repository Structure
 
 ```text
-resqnet/
+ResQNet-v1/
+├── .github/
+│   ├── workflows/ci.yml              # CI pipeline (backend lint/unit/int/audit, frontend lint/test/build/knip, OpenAPI lint)
+│   └── dependabot.yml
 ├── backend/
+│   ├── Dockerfile                    # Multi-stage non-root Node 20 container
+│   ├── eslint.config.js              # Layering & req.* boundary lint rules
+│   ├── scripts/
+│   │   ├── migrate.js                # Migration runner with DB lock & --dry-run / --status
+│   │   ├── admin.js                  # CLI for suspend / unsuspend / set-role
+│   │   └── migrations/000..012-*.js  # Ordered schema, index, GridFS & contract migrations
 │   ├── src/
-│   │   ├── config/
-│   │   │   └── db.js
-│   │   ├── models/
-│   │   │   ├── User.js
-│   │   │   ├── Incident.js
-│   │   │   └── Facility.js
-│   │   ├── middleware/
-│   │   │   ├── auth.js
-│   │   │   └── errorHandler.js
-│   │   ├── controllers/
-│   │   ├── routes/
-│   │   ├── services/
-│   │   │   ├── aiService.js
-│   │   │   ├── duplicateService.js
-│   │   │   ├── socketService.js
-│   │   │   └── trustScoreService.js
-│   │   ├── seed/
-│   │   │   └── demoSeed.js
-│   │   └── server.js
-│   ├── package.json
-│   └── .env.example
-│
+│   │   ├── config/                   # Zod env loader, CORS, Pino logger, DB readiness
+│   │   ├── shared/                   # Errors, geo helpers, ID utilities
+│   │   ├── domain/                   # Pure business rules (incident, identity, facility, assistant)
+│   │   ├── application/              # Use-case services & coordination
+│   │   ├── adapters/                 # Mongoose models/repos, GridFS, classifiers, Socket.IO
+│   │   ├── http/                     # Controllers, middleware, presenters, v1 & legacy routes, Zod schemas
+│   │   ├── seed/                     # Idempotent demo dataset & guarded seeder
+│   │   ├── app.js
+│   │   └── server.js                 # Process handlers & graceful SIGTERM/SIGINT drain
+│   └── tests/                        # Unit, OpenAPI contract, integration & concurrency tests
 ├── frontend/
-│   ├── src/
-│   │   ├── api/
-│   │   │   └── axiosClient.js
-│   │   ├── context/
-│   │   │   ├── AuthContext.jsx
-│   │   │   └── SocketContext.jsx
-│   │   ├── components/
-│   │   │   ├── Navbar.jsx
-│   │   │   ├── IncidentMap.jsx
-│   │   │   ├── IncidentCard.jsx
-│   │   │   ├── SeverityBadge.jsx
-│   │   │   └── ProtectedRoute.jsx
-│   │   ├── pages/
-│   │   │   ├── Landing.jsx
-│   │   │   ├── Login.jsx
-│   │   │   ├── Register.jsx
-│   │   │   ├── CitizenDashboard.jsx
-│   │   │   ├── EOCDashboard.jsx
-│   │   │   ├── RescueDashboard.jsx
-│   │   │   └── ReportIncident.jsx
-│   │   ├── App.jsx
-│   │   └── main.jsx
-│   ├── package.json
-│   └── .env.example
-│
+│   ├── Dockerfile.prod               # Unprivileged nginx static SPA container (port 8080)
+│   ├── scripts/check-bundle.mjs      # Verifies build chunks & absence of embedded demo credentials
+│   ├── public/sw.js                  # Service worker with bounded CORS map tile cache
+│   └── src/
+│       ├── app/                      # AppProviders, RequireRole, lazy route table
+│       ├── lib/                      # Axios client, QueryClient, Socket client, error classes
+│       ├── shared/                   # Constants, hooks (useForm, useGeolocation, useIdempotencyKey), UI primitives
+│       ├── features/                 # Domain modules (alerts, assistant, auth, citizen, dashboard, facilities, incidents, public, realtime, reporting, rescue, verification)
+│       ├── layouts/                  # Role-specific shells
+│       └── test/                     # Vitest + React Testing Library + MSW tests
+├── docs/
+│   └── api/                          # OpenAPI 3.1 contract specification & Redocly lint config
+├── docker-compose.yml                # Local MongoDB 7 replica set + backend + Vite dev stack
+├── docker-compose.prod.yml           # Self-hosted hardened production stack
+├── DEPLOYMENT.md                     # Production deployment, environment, migration & operations guide
 └── README.md
 ```
 
-## Getting Started
+---
+
+## 8. Local Development Setup
 
 ### Prerequisites
+- **Node.js** `>= 18` (tested on Node 20 LTS) and **npm**
+- **MongoDB Replica Set** (MongoDB Atlas cluster or local Docker `mongo:7 --replSet rs0`, required for conditional write semantics and integration tests)
+- Optional: **Docker & Docker Compose** for one-command containerized local execution
 
-Make sure the following are installed:
+### Option A: Docker Compose (Recommended for Quick Local Stack)
+```bash
+cp backend/.env.example backend/.env
+# Update secrets in backend/.env if needed, then start MongoDB (rs0), backend API, and frontend dev server:
+docker compose up --build
+```
+The frontend runs at `http://localhost:5173` and the backend API runs at `http://localhost:5000`.
 
-- Node.js
-- npm
-- MongoDB or a MongoDB Atlas database
-- Git
+### Option B: Manual Node Process Startup
 
-Google Gemini is optional because the project includes a fallback analysis mode.
-
-## Backend Setup
-
+#### 1. Backend
 ```bash
 cd backend
-npm install
-```
-
-Create a `.env` file from the example:
-
-```bash
 cp .env.example .env
-```
-
-Configure the required environment variables.
-
-For JWT secrets, generate secure random values. For example:
-
-```bash
-node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
-```
-
-Start the backend:
-
-```bash
+# Edit .env: set MONGO_URI, CORS_ORIGINS, JWT_ACCESS_SECRET (>= 32 bytes), IP_HASH_SALT (>= 16 chars)
+npm install
+npm run migrate
 npm run dev
 ```
 
-The backend runs on:
-
-```text
-http://localhost:5000
+#### 2. Optional Demo Dataset (Non-Production Only)
+To populate sample citizen, EOC, rescue, hospital, shelter accounts, incidents, facilities, votes, and alerts:
+```bash
+cd backend
+npm run seed:dry-run    # Preview records without writing to MongoDB
+npm run seed            # Requires non-production or DEMO_MODE=true
 ```
+For local demo UI testing only, set `DEMO_MODE=true` in `backend/.env` and `VITE_DEMO_MODE=true` + `VITE_DEMO_PASSWORD=<password>` in `frontend/.env`.
 
-## Frontend Setup
-
-Open another terminal:
-
+#### 3. Frontend
 ```bash
 cd frontend
-npm install
-```
-
-Create the environment file:
-
-```bash
 cp .env.example .env
-```
-
-Start the frontend:
-
-```bash
+npm install
 npm run dev
 ```
 
-The frontend runs on:
+---
 
-```text
-http://localhost:5173
-```
+## 9. Automated Testing, Linting & Quality Checks
 
-## Demo Data
-
-The project includes a seed script for creating sample users, facilities, and incidents.
-
-Run:
-
+### Backend Checks
 ```bash
 cd backend
-npm run seed
+npm run lint          # ESLint (architecture boundaries & syntax)
+npm run test:unit     # Domain, severity, trust, presenter, permission, & OpenAPI contract tests
+npm run test:int      # Supertest HTTP, Socket.IO, security, & parallel concurrency tests (requires MongoDB binary/VC++ redistributable on Windows)
+npm audit --omit=dev --audit-level=high
 ```
 
-This creates a sample emergency scenario that can be used while testing the dashboards.
-
-## Architecture
-
-The application is divided into a React frontend and an Express backend.
-
-```text
-                 ┌─────────────────────┐
-                 │      React App      │
-                 │   Vite + Tailwind   │
-                 └──────────┬──────────┘
-                            │
-                    REST API / Socket.IO
-                            │
-                 ┌──────────▼──────────┐
-                 │   Express Server    │
-                 │   Node.js Backend   │
-                 └───────┬───────┬─────┘
-                         │       │
-                ┌────────▼──┐ ┌──▼────────────┐
-                │  MongoDB  │ │ AI / Services │
-                │  Mongoose │ │ Gemini + Rules │
-                └───────────┘ └───────────────┘
+### Frontend Checks
+```bash
+cd frontend
+npm run lint          # ESLint + React hooks + named import verification
+npm test              # Vitest + React Testing Library + MSW workflow/cache/error-state suite
+npm run build         # Production Vite bundle with code splitting
+npm run check:bundle  # Verifies bundle output & scans against leaked demo credentials
+npx knip --production # Dead-code / unused export verification
 ```
 
-### Authentication
+### OpenAPI Specification Lint
+```bash
+npx @redocly/cli@1 lint --config docs/api/redocly.yaml docs/api/openapi.yaml
+```
 
-The application uses short-lived JWT access tokens together with refresh tokens.
+---
 
-The frontend keeps the access token in memory and uses the refresh-token flow when a session needs to be renewed.
+## 10. Administration, Seeding & Database Migrations
 
-Protected routes on the backend verify the token and then check whether the user's role has permission to access the requested resource.
-
-### Real-Time Communication
-
-Socket.IO handles events that need to reach connected clients immediately.
-
-Instead of implementing separate polling logic for every dashboard, the backend emits events whenever important operational data changes.
-
-The frontend listens for those events and refreshes the relevant server-state queries.
-
-### AI Service
-
-AI processing is kept behind a service layer.
-
-The application first attempts to use Gemini when it is configured. If the external service cannot be used, the backend falls back to deterministic rules.
-
-This keeps AI functionality separate from the core incident workflow.
-
-### Duplicate Detection
-
-Duplicate detection is handled in two steps:
-
-1. Find nearby incidents using MongoDB geospatial queries.
-2. Compare the text of the reports using Jaccard similarity.
-
-This keeps the implementation lightweight while still providing useful duplicate detection for short incident descriptions.
-
-### Trust Score
-
-The trust score is calculated from independent verification signals.
-
-The calculation is kept in a separate service so that the score can be recalculated whenever a relevant signal changes.
-
-The incident itself stores the verification information, making it possible to inspect the inputs that produced the current score.
-
-### Resource Recommendation
-
-Resource recommendations use a predefined rule table.
-
-For example, incident category and severity can map to an appropriate response checklist.
-
-This is intentionally kept deterministic because operational resource quantities should not depend entirely on an unconstrained language-model response.
-
-## Development Notes
-
-A few design decisions were made to keep the project manageable while leaving room for future expansion:
-
-- A single `User` model is used with a role field instead of creating separate authentication systems for each role.
-- Facility-specific information is stored separately from the main user document.
-- MongoDB geospatial indexes are used for location-based incident queries.
-- Socket.IO handles real-time operational updates.
-- React Query manages server-side state on the frontend.
-- AI functionality is isolated behind a service layer.
-- Rule-based fallbacks are used for important functionality that should remain available without external APIs.
-- The current duplicate detection does not require a vector database.
-- Verification signals are stored with the incident and recalculated when they change.
-
-## Future Improvements
-
-The current version can be extended with:
-
-- Dedicated police, fire, and municipal authority roles
-- Volunteer and NGO dashboards
-- Image-based incident verification
-- Offline-first/PWA support
-- Background job processing with Redis and BullMQ
-- Local AI models through Ollama
-- SMS emergency notifications
-- Weather and GIS overlays
-- Route optimization for rescue teams
-- Additional disaster scenarios
-- More advanced analytics and reporting
-
-## What I Learned
-
-This project helped me work with several areas of full-stack development:
-
-- Designing REST APIs with Express
-- Building role-based authentication and authorization
-- Working with MongoDB geospatial queries
-- Implementing real-time communication using Socket.IO
-- Integrating an external AI service
-- Designing fallback logic for external dependencies
-- Building responsive dashboards with React
-- Managing server state with TanStack Query
-- Designing verification and trust workflows
-- Structuring a MERN application into controllers, routes, services, and models
-
-## Status
-
-Initial version of ResQNet.
-
-The main emergency reporting, monitoring, verification, real-time communication, and facility-management workflows are being developed as part of the first version.
+- **Schema & Index Migrations (`backend/scripts/migrate.js`):**
+  - `npm run migrate -- --dry-run` — Preview pending migrations (`000`–`012`) without altering the database.
+  - `npm run migrate` — Acquire exclusive distributed lock (`migrations` collection) and execute unapplied migrations + post-run `verify()` assertions.
+  - `npm run migrate:status` — List applied vs pending migrations.
+- **Operator Account CLI (`backend/scripts/admin.js`):**
+  - `npm run admin -- suspend <email>` — Suspend an account and revoke all active sessions immediately.
+  - `npm run admin -- unsuspend <email>` — Re-activate a suspended account.
+  - `npm run admin -- set-role <email> <role>` — Promote or reassign privileged accounts (`citizen`, `rescue_team`, `hospital`, `shelter`, `eoc`, `admin`, etc.).
+- **Deployment Operations:** Refer to [DEPLOYMENT.md](DEPLOYMENT.md) for production environment variables, Render/Vercel configuration, container hardening, migration cutover (`012`), backups, health probes, and incident recovery procedures.

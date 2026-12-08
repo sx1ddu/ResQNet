@@ -1,186 +1,201 @@
-# Deploying ResQNet — Step-by-Step Guide
+# ResQNet Production & Operations Deployment Guide
 
-This guide takes you from "code on my laptop" to "live URL on my GitHub
-profile," entirely on free tiers: **MongoDB Atlas** (database), **Render**
-(backend API), and **Vercel** (frontend).
+> **Operational Notice:** ResQNet is a software engineering portfolio and simulation system. It must not be deployed or presented as a certified public emergency dispatch service.
 
----
-
-## Part 1 — Push the code to GitHub
-
-1. Create a new repository on GitHub (don't initialize it with a README —
-   you already have one): [github.com/new](https://github.com/new)
-2. From your project's root folder (the one containing `backend/`,
-   `frontend/`, `README.md`):
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial commit: ResQNet emergency operations platform"
-   git branch -M main
-   git remote add origin https://github.com/sx1ddu/resqnet.git
-   git push -u origin main
-   ```
-3. Double-check `backend/.env` and `frontend/.env` were **not** committed
-   (they're excluded by `.gitignore` — verify with `git status` before
-   committing; if you see `.env` listed, stop and fix `.gitignore` first).
-4. On the GitHub repo page: click the gear icon next to "About" and add a
-   short description + topics (`mern`, `react`, `nodejs`, `mongodb`,
-   `socketio`, `ai`, `disaster-response`) — this helps the repo show up in
-   searches and looks intentional to anyone visiting your profile.
+This guide documents all production configuration requirements, hosting topologies (Render + Vercel + MongoDB Atlas and self-hosted Docker Compose), database migration procedures, security guardrails, and operational runbooks derived directly from the codebase.
 
 ---
 
-## Part 2 — Database: MongoDB Atlas
+## 1. Reference Production Topology
 
-1. Go to [mongodb.com/atlas](https://www.mongodb.com/atlas) and create a
-   free account, then create a new **free M0 cluster** (any cloud
-   provider/region is fine — pick one close to where you'll deploy the
-   backend).
-2. **Database Access** (left sidebar) → Add New Database User → set a
-   username and password (save these — you'll need them in the connection
-   string). Give it "Read and write to any database."
-3. **Network Access** (left sidebar) → Add IP Address → **Allow Access from
-   Anywhere** (`0.0.0.0/0`). This is fine for a portfolio project; a real
-   production system would restrict this to the backend host's IP.
-4. **Database** → Connect → Drivers → copy the connection string. It looks
-   like:
-   ```
-   mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
-   ```
-5. Add your database name to the path so all your data lands in one place:
-   ```
-   mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/resqnet?retryWrites=true&w=majority
-   ```
-   Keep this string somewhere safe — you'll paste it into Render next.
-
----
-
-## Part 3 — Backend: Render
-
-1. Go to [render.com](https://render.com) and sign up (GitHub sign-in is
-   easiest — it can read your repos directly).
-2. **New +** → **Web Service** → connect your `resqnet` GitHub repo.
-3. Configure:
-   - **Name**: `resqnet-api` (or anything — this becomes part of your URL)
-   - **Root Directory**: `backend`
-   - **Runtime**: Node
-   - **Build Command**: `npm install`
-   - **Start Command**: `npm start`
-   - **Instance Type**: Free
-4. **Environment Variables** (Render's dashboard, not a `.env` file) — add
-   each of these:
-   | Key | Value |
-   |---|---|
-   | `MONGO_URI` | your Atlas connection string from Part 2 |
-   | `JWT_ACCESS_SECRET` | a long random string (generate below) |
-   | `JWT_REFRESH_SECRET` | a different long random string |
-   | `JWT_ACCESS_EXPIRES` | `15m` |
-   | `JWT_REFRESH_EXPIRES` | `7d` |
-   | `NODE_ENV` | `production` |
-   | `DEMO_MODE` | `true` (or `false` if you have a Gemini key) |
-   | `GEMINI_API_KEY` | *(optional — leave blank to use the offline AI)* |
-   | `CLIENT_URL` | *(fill in after Part 4 — your Vercel URL)* |
-
-   Generate the JWT secrets locally first:
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
-   ```
-   Run it twice for two different secrets.
-5. Click **Create Web Service**. Render will build and deploy — watch the
-   logs; you should eventually see `ResQNet API listening on port ...`.
-6. Once live, note your backend URL, e.g. `https://resqnet-api.onrender.com`.
-   Test it: open `https://resqnet-api.onrender.com/api/health` in a
-   browser — you should see a JSON success response.
-
-   > **Free tier note:** Render's free web services spin down after 15
-   > minutes of inactivity and take ~30-60 seconds to wake up on the next
-   > request. This is normal — mention it if a live demo feels slow to load
-   > the first time.
-
----
-
-## Part 4 — Frontend: Vercel
-
-1. Go to [vercel.com](https://vercel.com) and sign up with GitHub.
-2. **Add New** → **Project** → import your `resqnet` repo.
-3. Configure:
-   - **Root Directory**: `frontend`
-   - **Framework Preset**: Vite (should auto-detect)
-   - **Build Command**: `npm run build` (default)
-   - **Output Directory**: `dist` (default)
-4. **Environment Variables**:
-   | Key | Value |
-   |---|---|
-   | `VITE_API_URL` | `https://resqnet-api.onrender.com/api` (your Render URL + `/api`) |
-5. Click **Deploy**. Vercel builds and gives you a URL like
-   `https://resqnet.vercel.app`.
-
----
-
-## Part 5 — Connect them
-
-The frontend and backend now exist but don't know about each other's final
-URLs yet:
-
-1. Go back to **Render** → your backend service → Environment → set
-   `CLIENT_URL` to your Vercel URL (e.g. `https://resqnet.vercel.app`) →
-   save (this triggers a redeploy).
-2. If you change the Vercel URL later (custom domain, etc.), repeat this.
-
----
-
-## Part 6 — Seed the production database
-
-Run the seed script locally, pointed at your **production** Atlas
-connection string, so the demo accounts and Mumbai Flood scenario exist on
-the live site too:
-
-```bash
-cd backend
-# Temporarily set MONGO_URI in your local .env to the Atlas string, or:
-MONGO_URI="mongodb+srv://...resqnet" npm run seed
+```text
+Browser (HTTPS / WSS)
+  ├──▶ Static SPA Host (Vercel or Nginx container)
+  │      └─ Built Vite assets (`dist/`), code-split routes, Service Worker (`sw.js`)
+  └──▶ Backend API Container (Render Web Service or Docker `node:20-alpine`)
+         ├─ Non-root `resqnet` user, `/api/v1/health/ready` & `/api/v1/health/live`
+         ├─ Connects via TLS + SCRAM-SHA to MongoDB Atlas Replica Set (`rs0`)
+         └─ Optional outbound HTTPS call to Google Gemini classification API (disabled by default)
 ```
 
-You only need to do this once (re-run any time you want to reset the demo
-data back to its original state).
-
 ---
 
-## Part 7 — Verify end to end
+## 2. Environment Configuration
 
-1. Open your Vercel URL.
-2. Log in with a demo account (e.g. `eoc@demo.resqnet.app` / `Demo@1234`).
-3. Confirm the map loads, incidents appear, and — most importantly — open a
-   second browser/incognito window, log in as the citizen account, submit a
-   report, and confirm it appears **live** on the EOC dashboard without a
-   refresh. That live update is the single best thing to show off.
+All backend variables are validated synchronously on boot via Zod in `backend/src/config/env.js`. Invalid or missing required production variables terminate startup immediately with descriptive configuration diagnostics.
 
----
+### Backend Environment (`backend/.env` or Host Secret Store)
 
-## Part 8 — Put it on your GitHub profile
+#### Required in `NODE_ENV=production`
 
-1. On your repo page, add the live Vercel URL to the **About** section
-   (gear icon → Website field) — this shows a clickable link right under
-   the repo name.
-2. **Pin the repo**: go to your GitHub profile → Customize your pins →
-   select `resqnet`. This puts it front and center on your profile page.
-3. Optionally, add a short project entry to your GitHub profile README (if
-   you have one) or your resume, linking both the repo and the live demo
-   URL.
-4. Consider adding 2-3 screenshots to the repo's `README.md` (a screenshot
-   of the EOC dashboard with the live map is the strongest one) — GitHub
-   renders images inline, and it's often the first thing a visitor actually
-   looks at before reading any text.
-
----
-
-## Troubleshooting
-
-| Symptom | Likely cause | Fix |
+| Variable | Type / Constraint | Example / Notes |
 |---|---|---|
-| Frontend loads but API calls fail (network error) | `VITE_API_URL` wrong, or CORS blocked | Confirm the exact Render URL + `/api`; confirm `CLIENT_URL` on Render matches your exact Vercel URL (no trailing slash) |
-| "MongoDB connection error" in Render logs | Wrong connection string, or IP not whitelisted | Re-check Atlas Network Access allows `0.0.0.0/0`; re-check username/password in the connection string (special characters in the password must be URL-encoded) |
-| Login works but refresh logs you out | Cookies blocked cross-site | Confirm both `CLIENT_URL` (backend) and `VITE_API_URL` (frontend) use `https://`, not `http://`, once deployed |
-| First request after inactivity is very slow | Render free tier spin-down | Expected behavior on the free tier — not a bug |
-| Seed script can't connect | Ran locally without the production `MONGO_URI` set | Pass it inline as shown in Part 6, or temporarily edit your local `.env` |
+| `NODE_ENV` | `'production'` | Enables strict secret/CORS checks, enforces `COOKIE_SECURE=true`, redacts error stacks |
+| `MONGO_URI` | Non-empty URI | MongoDB Atlas SRV/replica-set connection string with least-privilege DB user |
+| `CORS_ORIGINS` | Comma-separated origins | Explicit allowlist (e.g. `https://resqnet.vercel.app`). Wildcard `*` is rejected at boot |
+| `JWT_ACCESS_SECRET` | String, `>= 32` UTF-8 bytes | Cryptographically random signing key for short-lived access JWTs |
+| `IP_HASH_SALT` | String, `>= 16` chars | Cryptographically random salt for privacy-preserving rate-limit key hashing |
 
+#### Networking, Proxy & Cookie Settings
+
+| Variable | Default | Notes |
+|---|---|---|
+| `PORT` | `5000` | HTTP + Socket.IO listen port (`1–65535`); Render sets `PORT` automatically |
+| `TRUST_PROXY` | `'false'` | Set to `'1'` behind Render/Nginx single reverse proxy (or exact hop count / CIDR) so `req.ip` and rate limiters cannot be spoofed via `X-Forwarded-For` |
+| `COOKIE_SECURE` | `false` (forced `true` in `production`) | Requires HTTPS for `HttpOnly` refresh cookies |
+| `CROSS_SITE_COOKIES` | `false` | Set `true` (`SameSite=None; Secure`) when frontend (e.g., `vercel.app`) and backend (`onrender.com`) run on distinct domains |
+| `JWT_ACCESS_EXPIRES` | `'15m'` | Short access token lifetime |
+
+#### Feature Flags, Safety Controls & Logging
+
+| Variable | Default | Bounds / Notes |
+|---|---|---|
+| `DEMO_MODE` | `false` | Must remain `false` in real/production environments. When `false`, the backend refuses to start if active seeded demo accounts exist in the database |
+| `RESCUE_SELF_CLAIM` | `true` | Enables or disables rescue team self-claim (`POST /api/v1/incidents/:id/claim`) without code redeployment |
+| `MAX_ACTIVE_ASSIGNMENTS` | `3` | `1–20`; maximum concurrent active incidents assignable to one rescue team |
+| `DUPLICATE_WINDOW_HOURS` | `6` | `1–72`; lookback window for advisory duplicate incident detection |
+| `REALTIME_PUBLIC_ALERTS` | `true` | Controls public real-time broadcast emission on `alert:changed` |
+| `STORAGE_MAX_BYTES` | `314572800` (300 MiB) | Total GridFS storage cap across `uploads.files` |
+| `LOG_LEVEL` | `'info'` | Pino log level (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`) |
+| `EXPOSE_ERROR_DEBUG` | `false` | Must remain `false` outside local debugging |
+
+#### Classification Provider Configuration (Optional External Enrichment)
+
+| Variable | Default | Notes |
+|---|---|---|
+| `AI_PROVIDER` | `'rules'` | `'rules'` runs the deterministic local classifier with zero external network calls. Setting `'gemini'` requires both `GEMINI_API_KEY` and `GEMINI_MODEL` at boot |
+| `GEMINI_API_KEY` | `''` | Sent only via the `x-goog-api-key` HTTP header (never appended to URLs) |
+| `GEMINI_MODEL` | `''` | Target Gemini model identifier (boot fails fast if unset when `AI_PROVIDER=gemini`) |
+| `AI_TIMEOUT_MS` | `4000` | `500–30000`; per-request timeout guard (`AbortSignal.timeout`) |
+| `AI_MAX_CONCURRENCY` | `2` | `1–20`; bulkhead semaphore for external calls |
+| `AI_DAILY_LIMIT` | `500` | `0–100000`; daily quota ceiling before automatic fallback to local rules |
+
+### Frontend Build-Time Environment (`frontend/.env` / Vercel Env)
+
+| Variable | Production Requirement | Notes |
+|---|---|---|
+| `VITE_API_URL` | Required (`https://<api-host>/api/v1`) | Base REST v1 URL; origin is also derived for Socket.IO connections |
+| `VITE_DEMO_MODE` | Unset or `false` | Never set `true` in production; embeds quick-fill demo UI controls only when explicitly `'true'` |
+| `VITE_DEMO_PASSWORD` | Unset | Only paired with `VITE_DEMO_MODE=true` for intentional evaluation demos |
+
+Verify production bundles before release:
+```bash
+cd frontend
+npm run build
+npm run check:bundle
+```
+`check:bundle` exits non-zero if demo credentials appear inside compiled `dist/assets/*.js` files.
+
+---
+
+## 3. Cloud Deployment Workflow (Render + Vercel + MongoDB Atlas)
+
+### Step 1: Provision MongoDB Atlas (Replica Set Required)
+Conditional concurrency checks and Mongoose indexes assume replica-set semantics:
+1. Create an Atlas cluster (M0 or higher — Atlas runs a replica set by default).
+2. Create a database user scoped strictly to `readWrite` on the `resqnet` database (never an Atlas organization admin key).
+3. Restrict Network Access to Render egress IPs (or least-permissive VPC/IP allowlist).
+4. Record the `mongodb+srv://...` connection URI as `MONGO_URI`.
+
+### Step 2: Run Database Migrations Before Code Cutover
+From an authorized workstation or CI/CD release step pointing at the target `MONGO_URI`:
+```bash
+cd backend
+npm ci
+npm run migrate -- --dry-run   # Review pending migrations
+npm run migrate                # Execute pending migrations with distributed lock
+npm run migrate:status         # Verify all migrations show as applied
+```
+
+### Step 3: Deploy Backend (`backend/Dockerfile` on Render)
+- **Root Directory:** `backend`
+- **Runtime:** Docker (`backend/Dockerfile`) — multi-stage `node:20-alpine` running as non-root user `resqnet`, exposing port `5000`.
+- **Health Check Path:** `/api/v1/health/ready`
+- **Environment Variables:** Configure all required variables from Section 2, including:
+  - `NODE_ENV=production`
+  - `TRUST_PROXY=1`
+  - `CROSS_SITE_COOKIES=true` (when hosted on a separate domain from Vercel)
+  - `CORS_ORIGINS=https://<your-frontend-domain>`
+- **Initial EOC Account Provisioning:**
+  Promote an existing registered user via the administrative CLI rather than running demo seeds:
+  ```bash
+  cd backend
+  npm run admin -- set-role operator@example.org eoc
+  ```
+
+### Step 4: Deploy Frontend (`frontend/` on Vercel)
+- **Root Directory:** `frontend`
+- **Install Command:** `npm ci`
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Environment Variables:** `VITE_API_URL=https://<your-render-service>.onrender.com/api/v1`
+- **SPA Routing:** Ensure rewrites fall back non-file routes to `/index.html` cleanly.
+- After deployment, add the live Vercel origin (no trailing slash) to `CORS_ORIGINS` on Render and redeploy/restart the backend if needed.
+
+---
+
+## 4. Docker Self-Hosting
+
+### Local Development Compose (`docker-compose.yml`)
+Starts a single-node `mongo:7` replica set (`--replSet rs0`, bound strictly to `127.0.0.1:27017`), the Node backend (port `5000`), and the Vite frontend server (port `5173`):
+```bash
+cp backend/.env.example backend/.env
+docker compose up --build
+```
+Note: On first initialization of a fresh local `mongo_data` volume, initialize the replica set if not already initiated:
+```bash
+docker exec -it resqnet-mongo mongosh -u "${MONGO_ROOT_USER:-resqnet}" -p "${MONGO_ROOT_PASS:-dev-only-change-me}" --authenticationDatabase admin --eval "rs.initiate()"
+```
+
+### Hardened Production Compose (`docker-compose.prod.yml`)
+Builds both production containers (`backend/Dockerfile` and `frontend/Dockerfile.prod` running `nginxinc/nginx-unprivileged:alpine` on port `8080` with `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, and `Permissions-Policy` headers):
+- Containers run as non-root users
+- Read-only root filesystems (`read_only: true`) with narrow `tmpfs` mounts (`/tmp`, `/var/cache/nginx`, `/var/run`)
+- All Linux kernel capabilities dropped (`cap_drop: [ALL]`)
+
+```bash
+VITE_API_URL=https://api.example.org/api/v1 docker compose -f docker-compose.prod.yml up --build -d
+```
+Ensure `MONGO_URI` inside `backend/.env` points to your external TLS/replica-set database before starting `docker-compose.prod.yml`.
+
+---
+
+## 5. Database Migrations, Contract Cleanup & Rollback Strategy
+
+Migrations live in `backend/scripts/migrations/` (`000`–`012`) and are executed idempotently by `backend/scripts/migrate.js`:
+- **Concurrency Locking:** `migrate.js` acquires an exclusive `_id: "lock"` document in the `migrations` collection (30-minute stale lock recovery) so concurrent container boots do not run duplicate migrations.
+- **Expand/Index Migrations (`000`–`011`):** Non-destructive backfills (`revision`, timeline normalisation, `IncidentVote` extraction, derived severity/trust fields, GridFS document migration, and index synchronization via `011-indexes-sync.js`). Safe to re-run against running traffic during zero-downtime rollouts.
+- **Destructive Contract Cleanup (`012-contract-remove-deprecated-fields.js`):** Permanently unsets deprecated top-level legacy fields (`crowdVotes`, `imageUrl`, `refreshTokenHash`, `verificationDocument`, `location`, `safetyStatus`).
+  - **Rule:** Take a full `mongodump` or Atlas snapshot immediately beforehand and execute `012` only after confirming zero remaining legacy `/api/*` client traffic.
+
+### Rollback Procedure
+1. **Application Rollback:** Redeploy the previous container/Git commit via Render/Vercel. Wait for `/api/v1/health/ready` to report `200 OK`.
+2. **Feature-Flag Degradation:** Toggle operational kill switches (`RESCUE_SELF_CLAIM=false`, `REALTIME_PUBLIC_ALERTS=false`, or `AI_PROVIDER=rules`) via environment variables if an isolated feature misbehaves.
+3. **Database Recovery:** Because migrations `000`–`011` are backwards-compatible expand steps, minor application rollbacks generally require no schema downgrade. If recovery after destructive data/index edits is needed, restore from the pre-migration Atlas snapshot or `mongodump` archive.
+
+---
+
+## 6. Health Probes, Graceful Shutdown & Operations Runbook
+
+### Probes
+- **Liveness (`GET /api/v1/health/live`):** Returns HTTP `200` while the Node event loop is responsive without touching MongoDB.
+- **Readiness (`GET /api/v1/health/ready`):** Returns HTTP `200` only when initialization succeeded, Mongoose `readyState === 1`, and the server is not draining; otherwise returns HTTP `503 SERVICE_NOT_READY`.
+
+### Graceful Shutdown (`backend/src/server.js`)
+On `SIGTERM` or `SIGINT`:
+1. Marks server state as draining so `/api/v1/health/ready` immediately returns `503`.
+2. Closes incoming HTTP and Socket.IO connections while draining in-flight requests cleanly (up to a 10-second hard shutdown timeout).
+3. Closes the MongoDB connection pool before exiting cleanly (`0`).
+Unhandled promise rejections trigger graceful shutdown and non-zero exit so container orchestrators restart the worker cleanly.
+
+### CI/CD Verification (`.github/workflows/ci.yml`)
+Every push and pull request executes three parallel CI jobs:
+- **`backend`:** ESLint architectural boundary check, `node --check` syntax scan, unit/contract tests (`npm run test:unit`), full integration + concurrency suite against `mongodb-memory-server` (`npm run test:int`), and production `npm audit`.
+- **`frontend`:** ESLint, Vitest + MSW tests, Vite production build, bundle secret scan (`check-bundle.mjs`), `knip --production`, and production `npm audit`.
+- **`contract`:** Redocly validation of `docs/api/openapi.yaml`.
+
+### Operational Troubleshooting
+- **Browser cookies missing on `/auth/refresh`:** Confirm `CROSS_SITE_COOKIES=true`, HTTPS on both origins, and an exact origin entry (including `https://`, without trailing `/`) in `CORS_ORIGINS`.
+- **Startup refuses boot due to demo guard:** Confirm `DEMO_MODE=false` is NOT paired with seeded privileged demo accounts (`eoc@demo.resqnet.app`) in your database, or clean demo accounts before production launch.
+- **429 rate-limit false positives behind proxy:** Set `TRUST_PROXY=1` (matching Render's proxy hop count) so client IP hashes reflect real client addresses rather than the load balancer IP.
+- **Integration suite exits with `3221225781` on Windows:** Install the 64-bit Microsoft Visual C++ 2015–2022 Redistributable (`vcruntime140_1.dll`) required by `mongodb-memory-server`.

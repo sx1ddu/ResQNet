@@ -1,22 +1,21 @@
-# -----------------------------------------------------------------------------
-# Backend Dockerfile — Node.js API server.
-# Multi-stage isn't needed here (no build step for plain Node/Express), so
-# this is a single simple stage optimized for layer caching: dependencies
-# are installed before the rest of the source is copied in, so `docker
-# compose build` only re-installs npm packages when package.json changes.
-# -----------------------------------------------------------------------------
+FROM node:20-alpine AS deps
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
 
 FROM node:20-alpine
-
 WORKDIR /app
-
-# Install dependencies first (better Docker layer caching).
+ENV NODE_ENV=production
+RUN addgroup -S resqnet && adduser -S resqnet -G resqnet
+COPY --from=deps /app/node_modules ./node_modules
 COPY package*.json ./
-RUN npm install --omit=dev
-
-# Now copy the rest of the source.
-COPY . .
+COPY src ./src
+COPY scripts ./scripts
+RUN chown -R resqnet:resqnet /app
+USER resqnet
 
 EXPOSE 5000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:5000/api/v1/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "src/server.js"]
