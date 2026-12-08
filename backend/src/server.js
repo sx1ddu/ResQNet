@@ -1,81 +1,214 @@
-// -----------------------------------------------------------------------------
-// server.js — application entry point. Wires together Express (REST API),
-// Socket.IO (real-time events) on one shared HTTP server, and MongoDB.
-// -----------------------------------------------------------------------------
-
 require('dotenv').config();
-const http = require('http');
-const express = require('express');
-const cors = require('cors');
-const morgan = require('morgan');
-const cookieParser = require('cookie-parser');
-const rateLimit = require('express-rate-limit');
+const http = require('node:http');
+const mongoose = require('mongoose');
 
-const connectDB = require('./config/db');
-const { initSocket } = require('./services/socketService');
-const { notFound, errorHandler } = require('./middleware/errorHandler');
+const { loadEnv } = require('./config/env');
+const { createLogger } = require('./config/logger');
+const { connectDatabase, disconnectDatabase, dbState, assertMigrations } = require('./config/database');
+const { buildApp } = require('./app');
 
-const authRoutes = require('./routes/authRoutes');
-const incidentRoutes = require('./routes/incidentRoutes');
-const facilityRoutes = require('./routes/facilityRoutes');
-const aiRoutes = require('./routes/aiRoutes');
-const userRoutes = require('./routes/userRoutes');
-const alertRoutes = require('./routes/alertRoutes');
+const User = require('./adapters/persistence/models/User');
+const Session = require('./adapters/persistence/models/Session');
+const Incident = require('./adapters/persistence/models/Incident');
+const IncidentVote = require('./adapters/persistence/models/IncidentVote');
+const Facility = require('./adapters/persistence/models/Facility');
+const Alert = require('./adapters/persistence/models/Alert');
 
-connectDB();
+const { createIncidentRepository } = require('./adapters/persistence/incidentRepository');
+const { createClassifier } = require('./adapters/ai/classifier');
+const { createGridFsStorage } = require('./adapters/storage/gridFsStorage');
+const { createSocketServer } = require('./adapters/realtime/socketServer');
+const { createEventPublisher } = require('./adapters/realtime/eventPublisher');
 
-const app = express();
-// Render/Railway sit behind one trusted reverse proxy; use the forwarded
-// client address so the API and login rate limits apply per visitor.
-app.set('trust proxy', 1);
+const { createRateLimitService } = require('./application/shared/rateLimitService');
+const { createSessionService } = require('./application/identity/sessionService');
+const { createAuthService } = require('./application/identity/authService');
+const { createReputationService } = require('./application/identity/reputationService');
+const { createVerificationService } = require('./application/identity/verificationService');
+const { createTeamQueryService } = require('./application/identity/teamQueryService');
+const { createDuplicateAdvisor } = require('./application/incident/duplicateAdvisor');
+const { createIncidentService } = require('./application/incident/incidentService');
+const { createIncidentQueryService } = require('./application/incident/incidentQueryService');
+const { createVoteService } = require('./application/incident/voteService');
+const { createFacilityService } = require('./application/facility/facilityService');
+const { createFacilityQueryService } = require('./application/facility/facilityQueryService');
+const { createAlertService } = require('./application/alert/alertService');
+const { createFileService } = require('./application/files/fileService');
+const { createAiEnrichmentService } = require('./application/ai/aiEnrichmentService');
+const { createClassificationService } = require('./application/ai/classificationService');
+const { createAssistantService } = require('./application/assistant/assistantService');
+const { presentIncident } = require('./http/presenters/incidentPresenter');
+const { presentFacility } = require('./http/presenters/facilityPresenter');
 
-// --- Core middleware ---------------------------------------------------
-app.use(cors({ origin: process.env.CLIENT_URL || '*', credentials: true }));
-app.use(express.json({ limit: '5mb' })); // 5mb allows base64 image payloads for demo uploads
-app.use(cookieParser());
-if (process.env.NODE_ENV !== 'test') {
-  app.use(morgan('dev'));
+const REQUIRED_MIGRATIONS = [];
+
+function createServices({ config, logger, models, io = null }) {
+  const repo = createIncidentRepository(models);
+  const classifier = createClassifier(config, { logger });
+  const storage = createGridFsStorage(() => mongoose.connection.db);
+  const rateLimitService = createRateLimitService();
+  const sessionService = createSessionService({ models, config, logger });
+  const authService = createAuthService({ models, sessionService, rateLimitService, logger });
+  const reputationService = createReputationService({ models });
+  const fileService = createFileService({ storage, models, rateLimitService, config });
+  const verificationService = createVerificationService({ models, fileService });
+  const teamQueryService = createTeamQueryService({ models });
+  const duplicateAdvisor = createDuplicateAdvisor({ repo, config, logger });
+
+  const publisher = createEventPublisher(io, { models, logger });
+
+  const incidentServiceHolder = {};
+  const aiEnrichmentService = createAiEnrichmentService({
+    models,
+    classifier,
+    incidentService: {
+      applyEnrichment: (...args) => incidentServiceHolder.current.applyEnrichment(...args),
+    },
+    eventPublisher: publisher,
+    config,
+    logger,
+  });
+
+  const incidentService = createIncidentService({
+    repo,
+    models,
+    classifier,
+    duplicateAdvisor,
+    reputationService,
+    rateLimitService,
+    fileService,
+    aiEnrichmentService,
+    config,
+    logger,
+  });
+  incidentServiceHolder.current = incidentService;
+
+  const incidentQueryService = createIncidentQueryService({ repo, duplicateAdvisor });
+  const voteService = createVoteService({ models, repo, incidentService, rateLimitService });
+  const facilityService = createFacilityService({ models });
+  const facilityQueryService = createFacilityQueryService({ models });
+  const alertService = createAlertService({ models });
+  const classificationService = createClassificationService({ classifier, rateLimitService, aiEnrichmentService });
+  const assistantService = createAssistantService({
+    incidentQueryService,
+    facilityQueryService,
+    incidentPresenter: { present: presentIncident },
+    facilityPresenter: { present: presentFacility },
+    rateLimitService,
+  });
+
+  return {
+    repo,
+    storage,
+    publisher,
+    rateLimitService,
+    sessionService,
+    authService,
+    reputationService,
+    fileService,
+    verificationService,
+    teamQueryService,
+    duplicateAdvisor,
+    incidentService,
+    incidentQueryService,
+    voteService,
+    facilityService,
+    facilityQueryService,
+    alertService,
+    aiEnrichmentService,
+    classificationService,
+    assistantService,
+  };
 }
 
-// Basic protection against brute-force login attempts / API abuse on a
-// free-tier deployment (Render/Railway) with no other WAF in front of it.
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 300,
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use('/api', apiLimiter);
+async function assertNoUnintendedDemoAdmins(config, models) {
+  if (config.NODE_ENV === 'production' && !config.DEMO_MODE) {
+    const demoPrivCount = await models.User.countDocuments({
+      isDemoData: true,
+      role: { $in: ['eoc', 'admin'] },
+      accountStatus: { $ne: 'suspended' },
+    });
+    if (demoPrivCount > 0) {
+      throw new Error('Refusing to start in production: active privileged demo account(s) exist while DEMO_MODE is not true.');
+    }
+  }
+}
 
-// --- Health check (used by Render/Railway to know the service is alive) --
-// Make the service's base deployment URL useful when opened directly.
-app.get('/', (req, res) => {
-  res.json({ success: true, message: 'ResQNet API is running', health: '/api/health' });
-});
+async function startServer() {
+  let config;
+  try {
+    config = loadEnv(process.env);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
 
-app.get('/api/health', (req, res) => {
-  res.json({ success: true, message: 'ResQNet API is running', demoMode: process.env.DEMO_MODE === 'true' });
-});
+  const logger = createLogger(config);
+  const models = { User, Session, Incident, IncidentVote, Facility, Alert };
 
-// --- Feature routes ------------------------------------------------------
-app.use('/api/auth', authRoutes);
-app.use('/api/incidents', incidentRoutes);
-app.use('/api/facilities', facilityRoutes);
-app.use('/api/ai', aiRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/alerts', alertRoutes);
+  await connectDatabase(config, { logger });
 
-// --- Error handling (must be last) ---------------------------------------
-app.use(notFound);
-app.use(errorHandler);
+  if (config.NODE_ENV === 'production' && REQUIRED_MIGRATIONS.length > 0) {
+    await assertMigrations(REQUIRED_MIGRATIONS);
+  }
+  await assertNoUnintendedDemoAdmins(config, models);
 
-// --- HTTP + Socket.IO share the same server so they can share one port ---
-const httpServer = http.createServer(app);
-initSocket(httpServer);
+  const httpServer = http.createServer();
+  const io = createSocketServer(httpServer, { models, config, logger });
+  const services = createServices({ config, logger, models, io });
+  const app = buildApp({ config, logger, services, models, publisher: services.publisher });
+  httpServer.on('request', app);
 
-const PORT = process.env.PORT || 5000;
-httpServer.listen(PORT, () => {
-  console.log(`[server] ResQNet API listening on port ${PORT} (${process.env.NODE_ENV || 'development'})`);
-});
+  await new Promise((resolve) => {
+    httpServer.listen(config.PORT, resolve);
+  });
+  dbState.ready = true;
+  logger.info({ port: config.PORT, env: config.NODE_ENV }, '[server] ResQNet API listening');
 
-module.exports = { app, httpServer };
+  if (config.AI_PROVIDER === 'gemini') {
+    services.aiEnrichmentService.startSweep();
+  }
+
+  let shuttingDown = false;
+  async function shutdown(signal, exitCode = 0) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    dbState.shuttingDown = true;
+    logger.info({ signal }, '[server] Graceful shutdown initiated');
+
+    httpServer.close();
+    io.emit('server.restarting');
+    io.close();
+
+    const deadline = Date.now() + 10000;
+    while ((dbState.inFlightCount || 0) > 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+
+    await services.aiEnrichmentService.stop();
+    await disconnectDatabase();
+    process.exit(exitCode);
+  }
+
+  process.on('SIGTERM', () => shutdown('SIGTERM', 0));
+  process.on('SIGINT', () => shutdown('SIGINT', 0));
+  process.on('unhandledRejection', (err) => {
+    logger.fatal({ err }, '[server] Unhandled promise rejection');
+    shutdown('unhandledRejection', 1);
+  });
+  process.on('uncaughtException', (err) => {
+    logger.fatal({ err }, '[server] Uncaught exception');
+    shutdown('uncaughtException', 1);
+  });
+
+  return { httpServer, io, app, services };
+}
+
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error('[server] Fatal startup error:', err.message);
+    process.exit(1);
+  });
+}
+
+module.exports = { createServices, startServer, assertNoUnintendedDemoAdmins };
