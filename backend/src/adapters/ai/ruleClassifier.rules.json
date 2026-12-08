@@ -1,0 +1,155 @@
+{
+  "rulesVersion": 2,
+  "categories": {
+    "medical": {
+      "keywords": {
+        "injured": 3,
+        "bleeding": 4,
+        "unconscious": 5,
+        "medical": 3,
+        "ambulance": 4,
+        "heart": 2,
+        "cardiac": 4,
+        "breathing": 3,
+        "pregnant": 3,
+        "labor": 3,
+        "hospital": 2,
+        "fracture": 3,
+        "burn": 2,
+        "poison": 3,
+        "stroke": 4,
+        "seizure": 4,
+        "choking": 4
+      },
+      "bigrams": {
+        "heart attack": 6,
+        "not breathing": 6,
+        "heavy bleeding": 6,
+        "chest pain": 5,
+        "medical emergency": 5
+      }
+    },
+    "fire": {
+      "keywords": {
+        "fire": 5,
+        "burning": 4,
+        "smoke": 3,
+        "flames": 5,
+        "blaze": 5,
+        "explosion": 4,
+        "gas": 2,
+        "sparks": 2,
+        "wildfire": 5,
+        "arson": 4
+      },
+      "bigrams": {
+        "fire spreading": 6,
+        "gas leak": 4,
+        "short circuit": 3,
+        "building fire": 6
+      }
+    },
+    "structural": {
+      "keywords": {
+        "collapsed": 5,
+        "collapse": 5,
+        "trapped": 4,
+        "rubble": 5,
+        "debris": 3,
+        "cracks": 3,
+        "bridge": 2,
+        "wall": 2,
+        "roof": 2,
+        "scaffolding": 3,
+        "sinkhole": 4,
+        "landslide": 4
+      },
+      "bigrams": {
+        "building collapsed": 6,
+        "building fell": 6,
+        "wall collapsed": 6,
+        "roof collapsed": 6,
+        "people trapped": 5
+      }
+    },
+    "flood": {
+      "keywords": {
+        "flood": 5,
+        "flooding": 5,
+        "flooded": 5,
+        "floodwater": 5,
+        "submerged": 5,
+        "drowning": 5,
+        "waterlogged": 4,
+        "inundated": 5,
+        "monsoon": 2,
+        "overflow": 3,
+        "drain": 2,
+        "water": 2,
+        "stranded": 3,
+        "boat": 2
+      },
+      "bigrams": {
+        "rising water": 5,
+        "water rising": 5,
+        "waist deep": 4,
+        "chest deep": 5,
+        "flash flood": 6
+      }
+    },
+    "earthquake": {
+      "keywords": {
+        "earthquake": 6,
+        "tremor": 5,
+        "tremors": 5,
+        "quake": 6,
+        "seismic": 5,
+        "aftershock": 5,
+        "shaking": 3
+      },
+      "bigrams": {
+        "ground shaking": 5,
+        "felt tremor": 5
+      }
+    }
+  },
+  "priority": ["medical", "fire", "structural", "flood", "earthquake", "other"],
+  "severity": {
+    "criticalPhrases": [
+      "not breathing",
+      "unconscious",
+      "trapped",
+      "collapsed",
+      "collapse",
+      "fire spreading",
+      "drowning",
+      "chest pain",
+      "heavy bleeding",
+      "heart attack",
+      "flames",
+      "submerged",
+      "earthquake"
+    ],
+    "highPhrases": [
+      "injured",
+      "stranded",
+      "smoke",
+      "rising water",
+      "water rising",
+      "gas leak",
+      "flooding",
+      "flooded",
+      "fire",
+      "bleeding",
+      "tremor",
+      "tremors",
+      "ambulance"
+    ],
+    "lowPhrases": [
+      "no injuries",
+      "minor",
+      "small crack",
+      "advisory"
+    ]
+  }
+}
