@@ -1,0 +1,9 @@
+# Lint configuration used by CI (`npx @redocly/cli lint openapi.yaml`).
+extends:
+  - recommended
+rules:
+  # The local development server URL is intentional.
+  no-server-example.com: off
+  # Health probes (/health/live, /health/ready) are exempt from rate limiting and have no 4xx outcomes.
+  # All other operations declare at least one 4xx response (checked by the generator).
+  operation-4xx-response: off

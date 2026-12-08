@@ -1,0 +1,4614 @@
+# ResQNet API v1 - OpenAPI 3.1 specification (design artifact).
+# Generated from the endpoint specification shared with API_Endpoint_Catalogue.md; edit both together.
+openapi: 3.1.0
+info:
+  title: ResQNet API
+  version: 1.0.0
+  description: Redesigned ResQNet REST API (/api/v1). Generated from the same endpoint specification as API_Endpoint_Catalogue.md. Real-time events are documented in 03_LLD/Realtime_Event_Design.md.
+  license:
+    name: Project internal
+    identifier: UNLICENSED
+servers:
+- url: http://localhost:5000/api/v1
+  description: Local
+- url: https://{backendHost}/api/v1
+  variables:
+    backendHost:
+      default: resqnet-api.onrender.com
+security:
+- bearerAuth: []
+tags:
+- name: Health
+  description: Health operations
+- name: Auth
+  description: Auth operations
+- name: Incidents
+  description: Incidents operations
+- name: Incident commands
+  description: Incident commands operations
+- name: Duplicates
+  description: Duplicates operations
+- name: Teams
+  description: Teams operations
+- name: Facilities
+  description: Facilities operations
+- name: Verification
+  description: Verification operations
+- name: Files
+  description: Files operations
+- name: Alerts
+  description: Alerts operations
+- name: AI
+  description: AI operations
+paths:
+  /health/live:
+    get:
+      operationId: getLive
+      tags:
+      - Health
+      summary: Liveness probe
+      description: '**Permission:** public
+
+
+        **Business rules:** Returns 200 while the process runs. No DB access.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `http/routes/health`
+
+
+        **Tests:** IT-HLT-01'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      security: []
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Health'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '503':
+          $ref: '#/components/responses/Error503'
+  /health/ready:
+    get:
+      operationId: getReady
+      tags:
+      - Health
+      summary: Readiness probe
+      description: '**Permission:** public
+
+
+        **Business rules:** 200 only if Mongo readyState=1, required migrations applied, not shutting down; else 503 SERVICE_NOT_READY. AI state reported as information only.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `http/routes/health`
+
+
+        **Tests:** IT-HLT-02..04'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      security: []
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Health'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '503':
+          $ref: '#/components/responses/Error503'
+  /auth/register:
+    post:
+      operationId: register
+      tags:
+      - Auth
+      summary: Register an account
+      description: '**Permission:** public; role allow-list citizen/rescue_team/hospital/shelter
+
+
+        **Business rules:** Password policy (10-72 bytes, not in common list); organisation roles start with verification not_submitted; creates a session and sets the refresh cookie.
+
+
+        **Idempotency:** Not idempotent; unique email prevents duplicates
+
+
+        **Service:** `identity/authService.register`
+
+
+        **Tests:** IT-AUTH-01..04, SEC-AUTH-01'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AuthResult'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /auth/login:
+    post:
+      operationId: login
+      tags:
+      - Auth
+      summary: Log in
+      description: '**Permission:** public
+
+
+        **Business rules:** Generic INVALID_CREDENTIALS; dummy bcrypt compare for unknown emails; suspended → 403 ACCOUNT_SUSPENDED; creates a session (max 20 active; oldest revoked).
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/authService.login`
+
+
+        **Tests:** IT-AUTH-05..08, SEC-AUTH-02..04'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AuthResult'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /auth/refresh:
+    post:
+      operationId: refresh
+      tags:
+      - Auth
+      summary: Rotate refresh token and issue an access token
+      description: '**Permission:** session owner
+
+
+        **Business rules:** Rotation on every call; reuse of a rotated token outside the 20 s grace window revokes the session; within grace → 409 REFRESH_RACE.
+
+
+        **Idempotency:** Not idempotent by design (rotation)
+
+
+        **Service:** `identity/sessionService.rotate`
+
+
+        **Tests:** IT-SES-01..07'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      security:
+      - refreshCookie: []
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccessToken'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /auth/logout:
+    post:
+      operationId: logout
+      tags:
+      - Auth
+      summary: Revoke the current session
+      description: '**Permission:** session owner
+
+
+        **Business rules:** Revokes the session, clears the cookie, disconnects sockets of that session. Always 204 (even if already revoked).
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/sessionService.revoke`
+
+
+        **Tests:** IT-SES-08'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      security:
+      - refreshCookie: []
+      responses:
+        '204':
+          description: No content
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /auth/logout-all:
+    post:
+      operationId: logoutAll
+      tags:
+      - Auth
+      summary: Revoke all sessions of the current user
+      description: '**Permission:** self
+
+
+        **Business rules:** Revokes every active session and disconnects all sockets of the user.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/sessionService.revokeAll`
+
+
+        **Tests:** IT-SES-09'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '204':
+          description: No content
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /auth/me:
+    get:
+      operationId: getMe
+      tags:
+      - Auth
+      summary: Current user
+      description: '**Permission:** self
+
+
+        **Business rules:** Includes permission keys for UI rendering (display only).
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/authService.me`
+
+
+        **Tests:** IT-AUTH-09'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Me'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /auth/sessions:
+    get:
+      operationId: listSessions
+      tags:
+      - Auth
+      summary: List my active sessions
+      description: '**Permission:** self
+
+
+        **Business rules:** Max 20.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/sessionService.list`
+
+
+        **Tests:** IT-SES-10'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Session'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /auth/sessions/{sid}:
+    delete:
+      operationId: revokeSession
+      tags:
+      - Auth
+      summary: Revoke one of my sessions
+      description: '**Permission:** self (session owner)
+
+
+        **Business rules:** 404 if the session belongs to another user (no existence leak).
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/sessionService.revoke`
+
+
+        **Tests:** IT-SES-11'
+      parameters:
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '204':
+          description: No content
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents:
+    post:
+      operationId: createIncident
+      tags:
+      - Incidents
+      summary: Report an incident or SOS
+      description: '**Permission:** incident.create (any active account)
+
+
+        **Business rules:** Single insert; rules classification; severity policy (SOS ≥ high, AI never lowers); duplicate suggestion (advisory); per-user rate limit 5/10 min (SOS exempt), 20/day; async
+        AI enrichment.
+
+
+        **Idempotency:** Required Idempotency-Key; replay returns 200 with the original incident and Idempotent-Replayed: true
+
+
+        **Service:** `incident/incidentService.create`
+
+
+        **Tests:** IT-INC-01..09, CT-03, E2E-01'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IncidentCreateRequest'
+      responses:
+        '201':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '200':
+          description: Idempotent replay of a previous create
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+    get:
+      operationId: listIncidents
+      tags:
+      - Incidents
+      summary: List incidents in a named scope
+      description: '**Permission:** scope-dependent (see Query_and_Pagination_Design.md)
+
+
+        **Business rules:** Scope required; filters validated as enums; cursor pagination; presenter per role.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentQueryService.list`
+
+
+        **Tests:** IT-INC-20..28, SEC-AUTHZ-01..10'
+      parameters:
+      - name: scope
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - mine
+          - nearby
+          - assigned
+          - claimable
+          - handover
+          - all
+        description: Named scope
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - reported
+          - acknowledged
+          - dispatched
+          - in_progress
+          - resolved
+          - merged
+          - rejected
+          - open
+        description: EOC 'all' only
+      - name: severity
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+        description: Exact severity (EOC)
+      - name: minSeverity
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+        description: claimable scope
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - flood
+          - fire
+          - earthquake
+          - medical
+          - structural
+          - other
+        description: Category filter
+      - name: escalated
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 'true'
+        description: EOC only
+      - name: trustState
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - unverified
+          - suspicious
+          - verified
+          - highly_trusted
+        description: EOC only
+      - name: bbox
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?$
+        description: minLng,minLat,maxLng,maxLat (nearby; max 0.5 degrees per side)
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+        description: Default 25
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+        description: Opaque cursor
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/summary:
+    get:
+      operationId: getIncidentSummary
+      tags:
+      - Incidents
+      summary: Operational summary (counts) for EOC
+      description: '**Permission:** incident.readSummary (eoc, admin)
+
+
+        **Business rules:** Aggregation over OPEN_STATUSES only; deterministic headline.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentQueryService.summary`
+
+
+        **Tests:** IT-INC-29..30'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentSummary'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}:
+    get:
+      operationId: getIncident
+      tags:
+      - Incidents
+      summary: Get an incident (role-projected)
+      description: '**Permission:** incident.read (object-level: owner, assigned/claimable team, EOC; others public projection if open)
+
+
+        **Business rules:** Returns the projection for the caller; includes allowedActions for responder/EOC views.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentQueryService.get`
+
+
+        **Tests:** IT-INC-31..35, SEC-AUTHZ-02, SEC-AUTHZ-04, SEC-AUTHZ-05, SEC-AUTHZ-21'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/transitions:
+    post:
+      operationId: transitionIncident
+      tags:
+      - Incident commands
+      summary: Change status (acknowledge, on scene, resolve, reject, reopen, restore)
+      description: '**Permission:** incident.transition (see state machine T1, T6-T9, T11-T13)
+
+
+        **Business rules:** Server-side state machine; conditional update on revision+status.
+
+
+        **Idempotency:** Protected by expectedRevision (a replay returns 409 STALE_REVISION)
+
+
+        **Service:** `incident/incidentService.transition`
+
+
+        **Tests:** UT-SM-*, IT-INC-10..16, CT-05'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransitionRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/claim:
+    post:
+      operationId: claimIncident
+      tags:
+      - Incident commands
+      summary: Rescue team self-claims an unassigned incident
+      description: '**Permission:** incident.claim (approved rescue_team)
+
+
+        **Business rules:** Filter {assignedTeam:null, status in reported/acknowledged}; max 3 open assignments per team.
+
+
+        **Idempotency:** Second claim by the same team → 409 NO_OP_TRANSITION
+
+
+        **Service:** `incident/incidentService.claim`
+
+
+        **Tests:** IT-ASG-01..04, CT-01, CT-07'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/assignment:
+    put:
+      operationId: assignIncident
+      tags:
+      - Incident commands
+      summary: EOC assigns or reassigns a team
+      description: '**Permission:** incident.assign (eoc, admin)
+
+
+        **Business rules:** Eligible team only; reassign requires a reason; notifies old and new team.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentService.assign`
+
+
+        **Tests:** IT-ASG-05..09, CT-07'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+    delete:
+      operationId: unassignIncident
+      tags:
+      - Incident commands
+      summary: EOC removes the assignment (dispatched → acknowledged)
+      description: '**Permission:** incident.assign (eoc, admin)
+
+
+        **Business rules:** Only from dispatched; reason required.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentService.unassign`
+
+
+        **Tests:** IT-ASG-10'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnassignRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/votes/me:
+    put:
+      operationId: voteOnIncident
+      tags:
+      - Incident commands
+      summary: Cast or change my crowd vote
+      description: '**Permission:** incident.vote (eligibility rules BR-VOTE)
+
+
+        **Business rules:** Unique (incident, voter); weight 1.0 with location, 0.5 without; recompute summary with retries.
+
+
+        **Idempotency:** Idempotent per user (PUT)
+
+
+        **Service:** `incident/voteService.vote`
+
+
+        **Tests:** UT-VOTE-*, IT-VOTE-01..08, CT-02'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoteRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VoteResult'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+    delete:
+      operationId: withdrawVote
+      tags:
+      - Incident commands
+      summary: Withdraw my vote
+      description: '**Permission:** incident.vote
+
+
+        **Business rules:** Deletes the vote and recomputes.
+
+
+        **Idempotency:** Idempotent
+
+
+        **Service:** `incident/voteService.withdraw`
+
+
+        **Tests:** IT-VOTE-09'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '204':
+          description: No content
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/authority-decisions:
+    post:
+      operationId: decideAuthority
+      tags:
+      - Incident commands
+      summary: Record an authority confirmation or rejection
+      description: '**Permission:** incident.authorityConfirm (eoc, admin, assigned approved rescue_team) / incident.authorityReject (eoc, admin)
+
+
+        **Business rules:** Reject only from reported/acknowledged (moves to rejected); 409 INCIDENT_ACTIVE otherwise.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentService.decideAuthority`
+
+
+        **Tests:** IT-VER-01..06'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorityDecisionRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/severity-override:
+    post:
+      operationId: overrideSeverity
+      tags:
+      - Incident commands
+      summary: EOC overrides effective severity
+      description: '**Permission:** incident.overrideSeverity (eoc, admin)
+
+
+        **Business rules:** Recorded in severityAssessment.override and timeline; recomputes escalation and resource plan.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentService.overrideSeverity`
+
+
+        **Tests:** IT-SEV-01..03'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeverityOverrideRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/category-override:
+    post:
+      operationId: overrideCategory
+      tags:
+      - Incident commands
+      summary: EOC overrides category
+      description: '**Permission:** incident.overrideCategory (eoc, admin)
+
+
+        **Business rules:** Recomputes resource plan.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentService.overrideCategory`
+
+
+        **Tests:** IT-SEV-04'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryOverrideRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/duplicate-candidates:
+    get:
+      operationId: listDuplicateCandidates
+      tags:
+      - Duplicates
+      summary: Nearby open incidents for manual merge
+      description: '**Permission:** incident.merge (eoc, admin)
+
+
+        **Business rules:** Same candidate query as suggestions, top 10 by distance, with scores.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/duplicateAdvisor.candidates`
+
+
+        **Tests:** IT-DUP-08'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DuplicateCandidate'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/duplicate-suggestion/dismiss:
+    post:
+      operationId: dismissDuplicateSuggestion
+      tags:
+      - Duplicates
+      summary: Dismiss the duplicate suggestion
+      description: '**Permission:** incident.merge (eoc, admin)
+
+
+        **Business rules:** Only when suggestion status is open.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentService.dismissDuplicate`
+
+
+        **Tests:** IT-DUP-03'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/merge:
+    post:
+      operationId: mergeIncident
+      tags:
+      - Duplicates
+      summary: EOC merges this report into a primary incident
+      description: '**Permission:** incident.merge (eoc, admin)
+
+
+        **Business rules:** Merge rules BR-DUP-01..08; single-document write on the source; target re-validation with compensation.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentService.merge`
+
+
+        **Tests:** IT-DUP-04..07, CT-06'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /incidents/{id}/unmerge:
+    post:
+      operationId: unmergeIncident
+      tags:
+      - Duplicates
+      summary: EOC reverses a merge
+      description: '**Permission:** incident.merge (eoc, admin)
+
+
+        **Business rules:** merged → reported; clears duplicateOf.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `incident/incidentService.unmerge`
+
+
+        **Tests:** IT-DUP-09'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnmergeRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IncidentView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /teams:
+    get:
+      operationId: listTeams
+      tags:
+      - Teams
+      summary: Eligible rescue teams for assignment
+      description: '**Permission:** team.list (eoc, admin)
+
+
+        **Business rules:** eligible=true returns approved, active rescue teams with active assignment counts; near sorts by baseLocation distance when available.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/teamQueryService.list`
+
+
+        **Tests:** IT-ASG-11'
+      parameters:
+      - name: eligible
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 'true'
+        description: Only eligible teams
+      - name: near
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^-?\d+(\.\d+)?,-?\d+(\.\d+)?$
+        description: lng,lat
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Team'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /facilities/public:
+    get:
+      operationId: listPublicFacilities
+      tags:
+      - Facilities
+      summary: Public facility list (anonymous)
+      description: '**Permission:** public
+
+
+        **Business rules:** Public projection; geo-bounded.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `facility/facilityQueryService.listPublic`
+
+
+        **Tests:** IT-FAC-01, SEC-AUTHZ-20'
+      parameters:
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - shelter
+          - hospital
+        description: Facility type
+      - name: near
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^-?\d+(\.\d+)?,-?\d+(\.\d+)?$
+        description: lng,lat
+      - name: radiusKm
+        in: query
+        required: false
+        schema:
+          type: number
+          minimum: 1
+          maximum: 50
+        description: Default 10
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+        description: Default 50
+      - $ref: '#/components/parameters/RequestIdHeader'
+      security: []
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FacilityPublic'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /facilities:
+    get:
+      operationId: listFacilities
+      tags:
+      - Facilities
+      summary: Facility list for authenticated users
+      description: '**Permission:** facility.list
+
+
+        **Business rules:** EOC/admin get the EOC view; others the public projection.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `facility/facilityQueryService.list`
+
+
+        **Tests:** IT-FAC-02'
+      parameters:
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - shelter
+          - hospital
+        description: Facility type
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - operational
+          - full
+          - closed
+        description: Status
+      - name: near
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^-?\d+(\.\d+)?,-?\d+(\.\d+)?$
+        description: lng,lat
+      - name: radiusKm
+        in: query
+        required: false
+        schema:
+          type: number
+          minimum: 1
+          maximum: 50
+        description: Default 10
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+        description: Default 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+        description: Opaque cursor
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      oneOf:
+                      - $ref: '#/components/schemas/FacilityPublic'
+                      - $ref: '#/components/schemas/FacilityView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: createFacility
+      tags:
+      - Facilities
+      summary: Register a facility
+      description: '**Permission:** facility.create (approved hospital/shelter; eoc, admin)
+
+
+        **Business rules:** One per manager (unique index); capacity invariants.
+
+
+        **Idempotency:** Unique managedBy makes retries safe (409 on duplicate)
+
+
+        **Service:** `facility/facilityService.create`
+
+
+        **Tests:** IT-FAC-04..06, CT-08'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacilityCreateRequest'
+      responses:
+        '201':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FacilityView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /facilities/mine:
+    get:
+      operationId: getMyFacility
+      tags:
+      - Facilities
+      summary: The caller's managed facility
+      description: '**Permission:** facility.readOwn (hospital, shelter)
+
+
+        **Business rules:** 404 when none registered yet.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `facility/facilityQueryService.mine`
+
+
+        **Tests:** IT-FAC-03'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FacilityView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /facilities/{id}:
+    patch:
+      operationId: updateFacility
+      tags:
+      - Facilities
+      summary: Update facility profile (name, address, total capacity, resources, phone)
+      description: '**Permission:** facility.update (manager or eoc/admin)
+
+
+        **Business rules:** capacityTotal cannot drop below capacityUsed.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `facility/facilityService.updateProfile`
+
+
+        **Tests:** IT-FAC-07..08'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacilityUpdateRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FacilityView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /facilities/{id}/occupancy:
+    put:
+      operationId: updateOccupancy
+      tags:
+      - Facilities
+      summary: Set or adjust occupancy; open/close
+      description: '**Permission:** facility.updateOccupancy (manager or eoc/admin)
+
+
+        **Business rules:** Absolute (with expectedRevision) or delta mode (atomic $inc guarded by capacity); status full derived.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `facility/facilityService.updateOccupancy`
+
+
+        **Tests:** UT-FAC-*, IT-FAC-09..12, CT-04'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OccupancyRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FacilityView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /me/verification-document:
+    post:
+      operationId: submitVerificationDocument
+      tags:
+      - Verification
+      summary: Submit or resubmit my organisation document
+      description: '**Permission:** verification.submit (organisation roles; status not_submitted or rejected)
+
+
+        **Business rules:** Links an uploaded file (purpose verification_document) and moves status to pending; history appended.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/verificationService.submit`
+
+
+        **Tests:** IT-VERIF-01..03'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationDocumentRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Me'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /verification/submissions:
+    get:
+      operationId: listVerificationSubmissions
+      tags:
+      - Verification
+      summary: Verification queue
+      description: '**Permission:** verification.review (eoc, admin)
+
+
+        **Business rules:** Organisation roles only; oldest pending first.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/verificationService.list`
+
+
+        **Tests:** IT-VERIF-04'
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - pending
+          - approved
+          - rejected
+          - not_submitted
+        description: Default pending
+      - name: role
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - rescue_team
+          - hospital
+          - shelter
+          - volunteer
+          - ngo
+        description: Role filter
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+        description: Default 25
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+        description: Opaque cursor
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VerificationSubmission'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /verification/submissions/{userId}:
+    get:
+      operationId: getVerificationSubmission
+      tags:
+      - Verification
+      summary: Submission detail including email
+      description: '**Permission:** verification.review
+
+
+        **Business rules:** Includes email (fixes contract mismatch F-43).
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/verificationService.get`
+
+
+        **Tests:** IT-VERIF-05'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationSubmission'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /verification/submissions/{userId}/document:
+    get:
+      operationId: getVerificationDocument
+      tags:
+      - Verification
+      summary: Stream the submitted document
+      description: '**Permission:** verification.review
+
+
+        **Business rules:** Streams from GridFS with Content-Type from stored metadata, Content-Disposition inline, X-Content-Type-Options nosniff, Cache-Control no-store.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/verificationService.streamDocument`
+
+
+        **Tests:** IT-VERIF-06, SEC-FILE-01'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: File stream
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                contentMediaType: application/octet-stream
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /verification/submissions/{userId}/decision:
+    post:
+      operationId: decideVerification
+      tags:
+      - Verification
+      summary: Approve or reject a pending submission
+      description: '**Permission:** verification.review
+
+
+        **Business rules:** Conditional on status pending; history appended; user notified (socket user room); role-based capabilities effective immediately.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `identity/verificationService.decide`
+
+
+        **Tests:** IT-VERIF-07..09'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerificationDecisionRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationSubmission'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /uploads:
+    post:
+      operationId: createUpload
+      tags:
+      - Files
+      summary: Upload a file (multipart)
+      description: '**Permission:** upload.create (verification_document: organisation roles; incident_photo: any active account)
+
+
+        **Business rules:** Max 5 MB; magic-byte check PNG/JPEG/PDF (photos: PNG/JPEG only); SHA-256 recorded; unlinked uploads deleted after 24 h; 10 uploads/hour/user.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `files/fileService.upload`
+
+
+        **Tests:** IT-FILE-01..05, SEC-FILE-02..04'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  contentMediaType: application/octet-stream
+                purpose:
+                  type: string
+                  enum:
+                  - verification_document
+                  - incident_photo
+              additionalProperties: false
+              required:
+              - file
+              - purpose
+      responses:
+        '201':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Upload'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /files/{fileId}:
+    get:
+      operationId: getFile
+      tags:
+      - Files
+      summary: Download an authorised file
+      description: '**Permission:** file.read (owner; EOC; assigned team for incident photos)
+
+
+        **Business rules:** 404 if not visible.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `files/fileService.stream`
+
+
+        **Tests:** IT-FILE-06, SEC-FILE-01'
+      parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: File stream
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                contentMediaType: application/octet-stream
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /alerts/active:
+    get:
+      operationId: listActiveAlerts
+      tags:
+      - Alerts
+      summary: Active public alerts
+      description: '**Permission:** public
+
+
+        **Business rules:** active and not expired; newest first; max 20.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `alert/alertService.listActive`
+
+
+        **Tests:** IT-ALR-01, E2E-08'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      security: []
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Alert'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /alerts:
+    post:
+      operationId: createAlert
+      tags:
+      - Alerts
+      summary: Issue a broadcast alert
+      description: '**Permission:** alert.create (eoc, admin)
+
+
+        **Business rules:** Optional Idempotency-Key prevents double broadcasts; publishes alert.created to the public room.
+
+
+        **Idempotency:** Optional Idempotency-Key
+
+
+        **Service:** `alert/alertService.create`
+
+
+        **Tests:** IT-ALR-02..03'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertCreateRequest'
+      responses:
+        '201':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AlertEoc'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /alerts/{id}/dismiss:
+    post:
+      operationId: dismissAlert
+      tags:
+      - Alerts
+      summary: Dismiss an alert
+      description: '**Permission:** alert.dismiss (eoc, admin)
+
+
+        **Business rules:** Idempotent.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `alert/alertService.dismiss`
+
+
+        **Tests:** IT-ALR-04'
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AlertEoc'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /ai/classify:
+    post:
+      operationId: classifyDraft
+      tags:
+      - AI
+      summary: Preview classification of a draft report
+      description: '**Permission:** ai.classify (any active account; 20/10 min per user)
+
+
+        **Business rules:** Rules immediately; AI only if enabled and within 3 s budget; never persisted; result labelled advisory.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `ai/classificationService.preview`
+
+
+        **Tests:** IT-AI-01..03'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassifyRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ClassifyResult'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /assistant/messages:
+    post:
+      operationId: sendAssistantMessage
+      tags:
+      - AI
+      summary: Role-aware assistant
+      description: '**Permission:** assistant.use (any active account; 30/10 min)
+
+
+        **Business rules:** Citizens: deterministic safety advice + nearest operational, non-full shelter; EOC/rescue: structured incident query (word-boundary parser) returning role-projected incidents.
+
+
+        **Idempotency:** Naturally idempotent / not applicable
+
+
+        **Service:** `assistant/assistantService.reply`
+
+
+        **Tests:** UT-CHAT-*, IT-AST-01..03'
+      parameters:
+      - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AssistantReply'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                additionalProperties: false
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Error401'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+components:
+  schemas:
+    Coordinates:
+      type: object
+      properties:
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+      additionalProperties: false
+      required:
+      - lng
+      - lat
+    Meta:
+      type: object
+      properties:
+        requestId:
+          type: string
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+        limit:
+          type: integer
+        replayed:
+          type: boolean
+      additionalProperties: false
+      required:
+      - requestId
+    ErrorBody:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - requestId
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+      additionalProperties: false
+      required:
+      - error
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - degraded
+          - not_ready
+        checks:
+          type: object
+          properties:
+            database:
+              type: string
+              enum:
+              - up
+              - down
+            migrations:
+              type: string
+              enum:
+              - ok
+              - missing
+            ai:
+              type: string
+              enum:
+              - disabled
+              - ok
+              - degraded
+          additionalProperties: false
+      additionalProperties: false
+      required:
+      - status
+    VerificationInfo:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - not_required
+          - not_submitted
+          - pending
+          - approved
+          - rejected
+        reviewNote:
+          type: string
+        reviewedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        document:
+          anyOf:
+          - type: object
+            properties:
+              fileName:
+                type: string
+              mimeType:
+                type: string
+              sizeBytes:
+                type: integer
+              uploadedAt:
+                type: string
+                format: date-time
+            additionalProperties: false
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - status
+    Me:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+          - citizen
+          - eoc
+          - rescue_team
+          - hospital
+          - shelter
+          - volunteer
+          - ngo
+          - admin
+        accountStatus:
+          type: string
+          enum:
+          - active
+          - suspended
+        organizationName:
+          anyOf:
+          - type: string
+          - type: 'null'
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+        verification:
+          $ref: '#/components/schemas/VerificationInfo'
+        permissions:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - email
+      - role
+      - accountStatus
+      - verification
+    AuthResult:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/Me'
+        accessToken:
+          type: string
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - user
+      - accessToken
+      - accessTokenExpiresAt
+    AccessToken:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - accessToken
+      - accessTokenExpiresAt
+    RegisterRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 10
+          maxLength: 72
+          description: 10-72 bytes; checked against a common-password list
+        role:
+          type: string
+          enum:
+          - citizen
+          - rescue_team
+          - hospital
+          - shelter
+          description: volunteer/ngo hidden until capabilities exist (OD-07)
+        organizationName:
+          type: string
+          minLength: 2
+          maxLength: 160
+          description: required for organisation roles
+        phone:
+          type: string
+          maxLength: 32
+      additionalProperties: false
+      required:
+      - name
+      - email
+      - password
+      - role
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 200
+      additionalProperties: false
+      required:
+      - email
+      - password
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+        userAgent:
+          type: string
+        current:
+          type: boolean
+      additionalProperties: false
+      required:
+      - id
+      - createdAt
+      - lastUsedAt
+      - current
+    LocationInput:
+      type: object
+      properties:
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        address:
+          type: string
+          maxLength: 300
+        source:
+          type: string
+          enum:
+          - gps
+          - pin
+          - address
+          - demo
+          description: '''demo'' accepted only when the server runs with DEMO_MODE=true'
+        accuracyMeters:
+          type: number
+          minimum: 0
+          maximum: 100000
+      additionalProperties: false
+      required:
+      - lng
+      - lat
+      - source
+    ReporterLocationInput:
+      type: object
+      properties:
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        accuracyMeters:
+          type: number
+          minimum: 0
+          maximum: 100000
+        capturedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - lng
+      - lat
+    IncidentCreateRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - sos
+          - incident_report
+        title:
+          type: string
+          minLength: 3
+          maxLength: 160
+        description:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        category:
+          type: string
+          enum:
+          - flood
+          - fire
+          - earthquake
+          - medical
+          - structural
+          - other
+        reportedSeverity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+        location:
+          $ref: '#/components/schemas/LocationInput'
+        reporterLocation:
+          $ref: '#/components/schemas/ReporterLocationInput'
+        attachmentIds:
+          type: array
+          items:
+            type: string
+            pattern: ^[0-9a-f]{24}$
+            description: MongoDB ObjectId as hex string
+          maxItems: 3
+      additionalProperties: false
+      required:
+      - type
+      - title
+      - description
+      - location
+      description: 'Strict: unknown keys (e.g. severity, status, verification) are rejected with 400 VALIDATION_FAILED.'
+    AllowedAction:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+          - transition
+          - claim
+          - assign
+          - reassign
+          - unassign
+          - vote
+          - authority_confirm
+          - authority_reject
+          - override_severity
+          - override_category
+          - merge
+          - unmerge
+          - dismiss_duplicate
+        to:
+          anyOf:
+          - type: string
+            enum:
+            - reported
+            - acknowledged
+            - dispatched
+            - in_progress
+            - resolved
+            - merged
+            - rejected
+          - type: 'null'
+        requiresReason:
+          type: boolean
+        requiresResolution:
+          type: boolean
+      additionalProperties: false
+      required:
+      - action
+      - requiresReason
+      - requiresResolution
+    TimelineEntryView:
+      type: object
+      properties:
+        eventType:
+          type: string
+        fromStatus:
+          anyOf:
+          - type: string
+            enum:
+            - reported
+            - acknowledged
+            - dispatched
+            - in_progress
+            - resolved
+            - merged
+            - rejected
+          - type: 'null'
+        toStatus:
+          anyOf:
+          - type: string
+            enum:
+            - reported
+            - acknowledged
+            - dispatched
+            - in_progress
+            - resolved
+            - merged
+            - rejected
+          - type: 'null'
+        actorRole:
+          type: string
+        actorName:
+          anyOf:
+          - type: string
+            description: EOC view only
+          - type: 'null'
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        data:
+          type: object
+          additionalProperties: true
+        at:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - eventType
+      - at
+    IncidentPublic:
+      type: object
+      properties:
+        view:
+          type: string
+          const: public
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        type:
+          type: string
+        category:
+          type: string
+          enum:
+          - flood
+          - fire
+          - earthquake
+          - medical
+          - structural
+          - other
+        severity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+        status:
+          type: string
+          enum:
+          - reported
+          - acknowledged
+          - dispatched
+          - in_progress
+          - resolved
+          - merged
+          - rejected
+        revision:
+          type: integer
+          minimum: 0
+        approxLocation:
+          $ref: '#/components/schemas/Coordinates'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - view
+      - id
+      - category
+      - severity
+      - status
+      - approxLocation
+      - createdAt
+      description: No title, description, reporter, address, notes, or votes. Location rounded to 3 decimals (~110 m).
+    IncidentOwner:
+      type: object
+      properties:
+        view:
+          type: string
+          const: owner
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        type:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum:
+          - flood
+          - fire
+          - earthquake
+          - medical
+          - structural
+          - other
+        severity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+        reportedSeverity:
+          anyOf:
+          - type: string
+            enum:
+            - low
+            - medium
+            - high
+            - critical
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - reported
+          - acknowledged
+          - dispatched
+          - in_progress
+          - resolved
+          - merged
+          - rejected
+        revision:
+          type: integer
+          minimum: 0
+        location:
+          type: object
+          properties:
+            lng:
+              type: number
+            lat:
+              type: number
+            address:
+              anyOf:
+              - type: string
+              - type: 'null'
+            source:
+              type: string
+          additionalProperties: false
+        assignedTeamName:
+          anyOf:
+          - type: string
+          - type: 'null'
+        duplicateOf:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-f]{24}$
+            description: MongoDB ObjectId as hex string
+          - type: 'null'
+        trustState:
+          type: string
+          enum:
+          - unverified
+          - suspicious
+          - verified
+          - highly_trusted
+        crowd:
+          type: object
+          properties:
+            confirmCount:
+              type: number
+            disputeCount:
+              type: number
+          additionalProperties: false
+        authorityStatus:
+          type: string
+        resolutionCode:
+          anyOf:
+          - type: string
+          - type: 'null'
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineEntryView'
+        attachments:
+          type: array
+          items:
+            type: object
+            properties:
+              fileId:
+                type: string
+                pattern: ^[0-9a-f]{24}$
+                description: MongoDB ObjectId as hex string
+              mimeType:
+                type: string
+            additionalProperties: false
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - view
+      - id
+      - title
+      - description
+      - severity
+      - status
+      - revision
+      - location
+      - createdAt
+    IncidentResponder:
+      type: object
+      properties:
+        view:
+          type: string
+          const: responder
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        type:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum:
+          - flood
+          - fire
+          - earthquake
+          - medical
+          - structural
+          - other
+        severity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+        status:
+          type: string
+          enum:
+          - reported
+          - acknowledged
+          - dispatched
+          - in_progress
+          - resolved
+          - merged
+          - rejected
+        revision:
+          type: integer
+          minimum: 0
+        location:
+          type: object
+          properties:
+            lng:
+              type: number
+            lat:
+              type: number
+            address:
+              anyOf:
+              - type: string
+              - type: 'null'
+          additionalProperties: false
+        escalated:
+          type: boolean
+        trustState:
+          type: string
+          enum:
+          - unverified
+          - suspicious
+          - verified
+          - highly_trusted
+        trustScore:
+          type: integer
+        reporterContact:
+          anyOf:
+          - type: object
+            properties:
+              name:
+                type: string
+              phone:
+                anyOf:
+                - type: string
+                - type: 'null'
+            additionalProperties: false
+            description: Only when the caller is the assigned team
+          - type: 'null'
+        assignment:
+          anyOf:
+          - type: object
+            properties:
+              teamName:
+                type: string
+              method:
+                type: string
+              assignedAt:
+                type: string
+                format: date-time
+            additionalProperties: false
+          - type: 'null'
+        resourcePlan:
+          type: object
+          properties:
+            resources:
+              type: array
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  qty:
+                    type: integer
+                additionalProperties: false
+            etaMinutes:
+              type: integer
+          additionalProperties: false
+        aiSummary:
+          anyOf:
+          - type: string
+          - type: 'null'
+        authorityStatus:
+          type: string
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineEntryView'
+        allowedActions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AllowedAction'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - view
+      - id
+      - title
+      - severity
+      - status
+      - revision
+      - location
+      - allowedActions
+      - createdAt
+    IncidentEoc:
+      type: object
+      properties:
+        view:
+          type: string
+          const: eoc
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        type:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum:
+          - flood
+          - fire
+          - earthquake
+          - medical
+          - structural
+          - other
+        severity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+        status:
+          type: string
+          enum:
+          - reported
+          - acknowledged
+          - dispatched
+          - in_progress
+          - resolved
+          - merged
+          - rejected
+        revision:
+          type: integer
+          minimum: 0
+        categoryAssessment:
+          type: object
+          additionalProperties: true
+        severityAssessment:
+          type: object
+          additionalProperties: true
+        location:
+          type: object
+          properties:
+            lng:
+              type: number
+            lat:
+              type: number
+            address:
+              anyOf:
+              - type: string
+              - type: 'null'
+            source:
+              type: string
+            accuracyMeters:
+              anyOf:
+              - type: number
+              - type: 'null'
+          additionalProperties: false
+        reporter:
+          type: object
+          properties:
+            id:
+              type: string
+              pattern: ^[0-9a-f]{24}$
+              description: MongoDB ObjectId as hex string
+            name:
+              type: string
+            phone:
+              anyOf:
+              - type: string
+              - type: 'null'
+            accountAgeDays:
+              type: integer
+          additionalProperties: false
+        assignedTeam:
+          anyOf:
+          - type: object
+            properties:
+              id:
+                type: string
+                pattern: ^[0-9a-f]{24}$
+                description: MongoDB ObjectId as hex string
+              name:
+                type: string
+            additionalProperties: false
+          - type: 'null'
+        assignment:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        duplicateSuggestion:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        duplicateOf:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-f]{24}$
+            description: MongoDB ObjectId as hex string
+          - type: 'null'
+        linkedReportCount:
+          type: integer
+        crowdSummary:
+          type: object
+          additionalProperties: true
+        authorityVerification:
+          type: object
+          additionalProperties: true
+        verification:
+          type: object
+          additionalProperties: true
+          description: signals, trustScore, trustState (proximityMeters instead of raw reporter coordinates)
+        escalated:
+          type: boolean
+        aiAnalysis:
+          type: object
+          additionalProperties: true
+        resourcePlan:
+          type: object
+          additionalProperties: true
+        resolution:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        attachments:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineEntryView'
+        allowedActions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AllowedAction'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - view
+      - id
+      - title
+      - description
+      - severity
+      - status
+      - revision
+      - reporter
+      - verification
+      - allowedActions
+      - createdAt
+    IncidentView:
+      oneOf:
+      - $ref: '#/components/schemas/IncidentPublic'
+      - $ref: '#/components/schemas/IncidentOwner'
+      - $ref: '#/components/schemas/IncidentResponder'
+      - $ref: '#/components/schemas/IncidentEoc'
+      discriminator:
+        propertyName: view
+        mapping:
+          public: '#/components/schemas/IncidentPublic'
+          owner: '#/components/schemas/IncidentOwner'
+          responder: '#/components/schemas/IncidentResponder'
+          eoc: '#/components/schemas/IncidentEoc'
+    TransitionRequest:
+      type: object
+      properties:
+        to:
+          type: string
+          enum:
+          - acknowledged
+          - in_progress
+          - resolved
+          - rejected
+          - reported
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+        resolution:
+          type: object
+          properties:
+            code:
+              type: string
+              enum:
+              - rescued
+              - assisted
+              - false_alarm
+              - duplicate
+              - no_action_needed
+              - other
+            note:
+              type: string
+              maxLength: 500
+          additionalProperties: false
+          required:
+          - code
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - to
+      - expectedRevision
+      description: Dispatch, merge and unmerge are separate commands. 'reported' is valid only as a restore from rejected.
+    ClaimRequest:
+      type: object
+      properties:
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+    AssignmentRequest:
+      type: object
+      properties:
+        teamId:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - teamId
+      - expectedRevision
+    UnassignRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - reason
+      - expectedRevision
+    VoteRequest:
+      type: object
+      properties:
+        vote:
+          type: string
+          enum:
+          - confirm
+          - dispute
+        location:
+          $ref: '#/components/schemas/Coordinates'
+      additionalProperties: false
+      required:
+      - vote
+    VoteResult:
+      type: object
+      properties:
+        vote:
+          type: string
+          enum:
+          - confirm
+          - dispute
+        weight:
+          type: number
+          enum:
+          - 0.5
+          - 1.0
+        crowd:
+          type: object
+          properties:
+            confirmCount:
+              type: number
+            disputeCount:
+              type: number
+          additionalProperties: false
+        trustState:
+          type: string
+          enum:
+          - unverified
+          - suspicious
+          - verified
+          - highly_trusted
+      additionalProperties: false
+      required:
+      - vote
+      - weight
+    AuthorityDecisionRequest:
+      type: object
+      properties:
+        decision:
+          type: string
+          enum:
+          - confirmed
+          - rejected
+        note:
+          type: string
+          maxLength: 500
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - decision
+      - expectedRevision
+      description: note (5-500 chars) is required for 'rejected'.
+    SeverityOverrideRequest:
+      type: object
+      properties:
+        severity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - severity
+      - reason
+      - expectedRevision
+    CategoryOverrideRequest:
+      type: object
+      properties:
+        category:
+          type: string
+          enum:
+          - flood
+          - fire
+          - earthquake
+          - medical
+          - structural
+          - other
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - category
+      - reason
+      - expectedRevision
+    ReasonRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+      additionalProperties: false
+      required:
+      - reason
+    MergeRequest:
+      type: object
+      properties:
+        targetId:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - targetId
+      - reason
+      - expectedRevision
+    UnmergeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - reason
+      - expectedRevision
+    DuplicateCandidate:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        title:
+          type: string
+        category:
+          type: string
+          enum:
+          - flood
+          - fire
+          - earthquake
+          - medical
+          - structural
+          - other
+        status:
+          type: string
+          enum:
+          - reported
+          - acknowledged
+          - dispatched
+          - in_progress
+          - resolved
+          - merged
+          - rejected
+        distanceMeters:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+        score:
+          anyOf:
+          - type: number
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - id
+      - title
+      - status
+      - distanceMeters
+    IncidentSummary:
+      type: object
+      properties:
+        open:
+          type: object
+          properties:
+            bySeverity:
+              type: object
+              additionalProperties:
+                type: integer
+            byStatus:
+              type: object
+              additionalProperties:
+                type: integer
+            byCategory:
+              type: object
+              additionalProperties:
+                type: integer
+            total:
+              type: integer
+          additionalProperties: false
+        escalated:
+          type: integer
+        unassignedSos:
+          type: integer
+        oldestUnacknowledgedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        facilities:
+          type: object
+          properties:
+            operational:
+              type: integer
+            full:
+              type: integer
+            closed:
+              type: integer
+            totalCapacity:
+              type: integer
+            used:
+              type: integer
+          additionalProperties: false
+        headline:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - open
+      - escalated
+      - headline
+    Team:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        name:
+          type: string
+        activeAssignments:
+          type: integer
+        distanceMeters:
+          anyOf:
+          - type: number
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - activeAssignments
+    FacilityPublic:
+      type: object
+      properties:
+        view:
+          type: string
+          const: public
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        type:
+          type: string
+          enum:
+          - shelter
+          - hospital
+        name:
+          type: string
+        location:
+          type: object
+          properties:
+            lng:
+              type: number
+            lat:
+              type: number
+            address:
+              anyOf:
+              - type: string
+              - type: 'null'
+          additionalProperties: false
+        status:
+          type: string
+          enum:
+          - operational
+          - full
+          - closed
+        occupancyPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        resources:
+          type: array
+          items:
+            type: string
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - view
+      - id
+      - type
+      - name
+      - location
+      - status
+      - occupancyPercent
+    FacilityView:
+      type: object
+      properties:
+        view:
+          type: string
+          enum:
+          - staff
+          - eoc
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        type:
+          type: string
+        name:
+          type: string
+        location:
+          type: object
+          properties:
+            lng:
+              type: number
+            lat:
+              type: number
+            address:
+              anyOf:
+              - type: string
+              - type: 'null'
+          additionalProperties: false
+        status:
+          type: string
+          enum:
+          - operational
+          - full
+          - closed
+        statusMode:
+          type: string
+          enum:
+          - auto
+          - manual_closed
+        capacityTotal:
+          type: integer
+        capacityUsed:
+          type: integer
+        occupancyPercent:
+          type: integer
+        resources:
+          type: array
+          items:
+            type: string
+        contactPhone:
+          anyOf:
+          - type: string
+          - type: 'null'
+        managedByName:
+          anyOf:
+          - type: string
+          - type: 'null'
+        revision:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - view
+      - id
+      - type
+      - name
+      - status
+      - capacityTotal
+      - capacityUsed
+      - revision
+    FacilityCreateRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - shelter
+          - hospital
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        location:
+          $ref: '#/components/schemas/LocationInput'
+        capacityTotal:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        capacityUsed:
+          type: integer
+          minimum: 0
+        resources:
+          type: array
+          items:
+            type: string
+            maxLength: 60
+          maxItems: 30
+        contactPhone:
+          type: string
+          maxLength: 32
+        managedBy:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+      additionalProperties: false
+      required:
+      - type
+      - name
+      - location
+      - capacityTotal
+      description: managedBy accepted only from EOC/admin; facility staff always manage what they create.
+    FacilityUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        address:
+          type: string
+          maxLength: 300
+        capacityTotal:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        resources:
+          type: array
+          items:
+            type: string
+            maxLength: 60
+          maxItems: 30
+        contactPhone:
+          type: string
+          maxLength: 32
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - expectedRevision
+    OccupancyRequest:
+      type: object
+      properties:
+        capacityUsed:
+          type: integer
+          minimum: 0
+        delta:
+          type: integer
+          minimum: -10000
+          maximum: 10000
+        closed:
+          type: boolean
+        expectedRevision:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+      required:
+      - expectedRevision
+      description: Exactly one of capacityUsed or delta, or only 'closed'. Status 'full' is derived and cannot be set directly.
+    VerificationSubmission:
+      type: object
+      properties:
+        userId:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+        organizationName:
+          anyOf:
+          - type: string
+          - type: 'null'
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+        status:
+          type: string
+        document:
+          anyOf:
+          - type: object
+            properties:
+              fileName:
+                type: string
+              mimeType:
+                type: string
+              sizeBytes:
+                type: integer
+              uploadedAt:
+                type: string
+                format: date-time
+            additionalProperties: false
+          - type: 'null'
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+              note:
+                type: string
+              byName:
+                anyOf:
+                - type: string
+                - type: 'null'
+              at:
+                type: string
+                format: date-time
+            additionalProperties: false
+        submittedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - userId
+      - name
+      - email
+      - role
+      - status
+    VerificationDecisionRequest:
+      type: object
+      properties:
+        decision:
+          type: string
+          enum:
+          - approved
+          - rejected
+        note:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+      required:
+      - decision
+      description: note (5-500) required when rejecting
+    VerificationDocumentRequest:
+      type: object
+      properties:
+        fileId:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+      additionalProperties: false
+      required:
+      - fileId
+    Upload:
+      type: object
+      properties:
+        fileId:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        purpose:
+          type: string
+          enum:
+          - verification_document
+          - incident_photo
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+        linkBy:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - fileId
+      - purpose
+      - mimeType
+      - sizeBytes
+    Alert:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        message:
+          type: string
+        severity:
+          type: string
+          enum:
+          - info
+          - warning
+          - critical
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - id
+      - message
+      - severity
+      - createdAt
+    AlertEoc:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          description: MongoDB ObjectId as hex string
+        message:
+          type: string
+        severity:
+          type: string
+          enum:
+          - info
+          - warning
+          - critical
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        active:
+          type: boolean
+        issuedByName:
+          type: string
+        dismissedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - id
+      - message
+      - severity
+      - active
+    AlertCreateRequest:
+      type: object
+      properties:
+        message:
+          type: string
+          minLength: 5
+          maxLength: 500
+        severity:
+          type: string
+          enum:
+          - info
+          - warning
+          - critical
+        expiresInHours:
+          type: integer
+          minimum: 1
+          maximum: 168
+      additionalProperties: false
+      required:
+      - message
+      - severity
+    ClassifyRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 160
+        description:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        type:
+          type: string
+          enum:
+          - sos
+          - incident_report
+      additionalProperties: false
+      required:
+      - title
+      - description
+    ClassifyResult:
+      type: object
+      properties:
+        suggestedCategory:
+          type: string
+          enum:
+          - flood
+          - fire
+          - earthquake
+          - medical
+          - structural
+          - other
+        suggestedSeverity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+          - critical
+        confidence:
+          type: integer
+          minimum: 0
+          maximum: 100
+        source:
+          type: string
+          enum:
+          - rules
+          - ai
+        resourcePlan:
+          type: object
+          properties:
+            resources:
+              type: array
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  qty:
+                    type: integer
+                additionalProperties: false
+            etaMinutes:
+              type: integer
+          additionalProperties: false
+        disclaimer:
+          type: string
+      additionalProperties: false
+      required:
+      - suggestedCategory
+      - suggestedSeverity
+      - source
+    AssistantRequest:
+      type: object
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        location:
+          $ref: '#/components/schemas/Coordinates'
+      additionalProperties: false
+      required:
+      - message
+    AssistantReply:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - citizen_advice
+          - incident_query
+        reply:
+          type: string
+        facility:
+          anyOf:
+          - $ref: '#/components/schemas/FacilityPublic'
+          - type: 'null'
+        incidents:
+          type: array
+          items:
+            $ref: '#/components/schemas/IncidentView'
+        appliedFilters:
+          type: object
+          additionalProperties: true
+      additionalProperties: false
+      required:
+      - kind
+      - reply
+  responses:
+    Error400:
+      description: Error (400). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error401:
+      description: Error (401). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error403:
+      description: Error (403). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error404:
+      description: Error (404). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error409:
+      description: Error (409). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error413:
+      description: Error (413). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error415:
+      description: Error (415). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error422:
+      description: Error (422). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error429:
+      description: Error (429). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error503:
+      description: Error (503). See error codes in API_Error_Standards.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: rq_rt
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[0-9a-f]{24}$
+        description: MongoDB ObjectId as hex string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+    RequestIdHeader:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 64
+      description: Optional client correlation id; the server generates one if absent
+  headers:
+    XRequestId:
+      schema:
+        type: string
+      description: Request correlation id
+    IdempotentReplayed:
+      schema:
+        type: string
+        enum:
+        - 'true'
+      description: Present when an idempotent create was replayed
