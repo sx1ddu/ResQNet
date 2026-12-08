@@ -1,0 +1,31 @@
+const WEIGHTS = Object.freeze({
+  P: 0.10,
+  R: 0.15,
+  C: 0.25,
+  A: 0.35,
+  K: 0.15,
+});
+
+const Z = 1.96;
+const PROXIMITY_NEAR_M = 150;
+const PROXIMITY_FAR_M = 5000;
+
+const SUSPICIOUS_MAX = 35;
+const VERIFIED_MIN = 60;
+const HIGHLY_TRUSTED_MIN = 80;
+const MIN_CORROBORATING_VOTERS = 3;
+const CORROBORATION_LB = 0.5;
+const MODEL_VERSION = 2;
+
+module.exports = {
+  WEIGHTS,
+  Z,
+  PROXIMITY_NEAR_M,
+  PROXIMITY_FAR_M,
+  SUSPICIOUS_MAX,
+  VERIFIED_MIN,
+  HIGHLY_TRUSTED_MIN,
+  MIN_CORROBORATING_VOTERS,
+  CORROBORATION_LB,
+  MODEL_VERSION,
+};
