@@ -23,7 +23,7 @@ export function ConnectionStatus({ dark = false }) {
           connected ? 'bg-teal-600 animate-pulse' : 'bg-coral-600'
         }`}
       />
-      <span>{connected ? 'LIVE' : 'DISCONNECTED'}</span>
+      <span>{connected ? 'Live' : 'Offline – updating every 30 s'}</span>
     </div>
   );
 }

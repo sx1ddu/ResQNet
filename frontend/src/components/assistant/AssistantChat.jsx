@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import api from '../../api/axiosClient.js';
+import { assistantApi } from '../../features/assistant/api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { IconX, IconSparkles, IconSend, IconAlertCircle } from '../ui/Icons.jsx';
 import { SeverityIndicator } from '../ui/Indicators.jsx';
@@ -53,12 +53,15 @@ export function AssistantChat({ dark = false }) {
   }, [messages, open]);
 
   const sendMessage = useMutation({
-    mutationFn: async (text) =>
-      (await api.post('/ai/chat', { message: text, ...(coords || {}) })).data,
+    mutationFn: (text) =>
+      assistantApi.sendMessage({
+        message: text,
+        ...(coords ? { location: coords } : {}),
+      }),
     onSuccess: (data) => {
       setMessages((prev) => [
         ...prev,
-        { from: 'assistant', text: data.reply, incidents: data.incidents },
+        { from: 'assistant', text: data.reply, incidents: data.incidents, shelters: data.shelters },
       ]);
     },
     onError: () => {

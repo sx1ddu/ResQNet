@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { incidentsApi } from '../features/incidents/api.js';
+import { verificationApi } from '../features/verification/api.js';
 import { dashboardPathForRole } from '../utils/roleRouting.js';
 import Button from '../components/ui/Button.jsx';
 import { FormField, Input, Select } from '../components/ui/FormField.jsx';
@@ -18,11 +20,9 @@ const ROLE_OPTIONS = [
   { value: 'rescue_team', label: 'Rescue Team (Field responder unit)' },
   { value: 'hospital', label: 'Hospital (Healthcare facility)' },
   { value: 'shelter', label: 'Shelter (Community relief center)' },
-  { value: 'volunteer', label: 'Volunteer (Community responder)' },
-  { value: 'ngo', label: 'NGO (Non-governmental relief agency)' },
 ];
 
-const NON_CITIZEN_ROLES = ['hospital', 'shelter', 'rescue_team', 'ngo', 'volunteer'];
+const ORG_ROLES = ['hospital', 'shelter', 'rescue_team'];
 
 export default function Register() {
   const { register } = useAuth();
@@ -38,53 +38,45 @@ export default function Register() {
   });
 
   const [showPassword, setShowPassword] = useState(false);
-  const [docFile, setDocFile] = useState(null); // { dataUrl, fileName, fileSize }
+  const [rawFile, setRawFile] = useState(null);
   const [docError, setDocError] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const isOrgRole = form.role !== 'citizen' && form.role !== 'volunteer';
-  const needsDocument = NON_CITIZEN_ROLES.includes(form.role);
+  const isOrgRole = ORG_ROLES.includes(form.role);
+  const needsDocument = isOrgRole;
 
   const handleFileChange = (e) => {
     setDocError('');
     const file = e.target.files?.[0];
     if (!file) {
-      setDocFile(null);
+      setRawFile(null);
       return;
     }
-
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      setDocFile(null);
-      setDocError('Document must be a valid image file (PNG, JPEG, or WebP).');
+    if (!['image/png', 'image/jpeg', 'application/pdf'].includes(file.type)) {
+      setRawFile(null);
+      setDocError('Document must be PNG, JPEG, or PDF.');
       return;
     }
-
-    if (file.size > 2 * 1024 * 1024) {
-      setDocFile(null);
-      setDocError('Document file size must not exceed 2MB.');
+    if (file.size > 5 * 1024 * 1024) {
+      setRawFile(null);
+      setDocError('Document file size must not exceed 5 MB.');
       return;
     }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      setDocFile({
-        dataUrl: reader.result,
-        fileName: file.name,
-        sizeKb: Math.round(file.size / 1024),
-      });
-    };
-    reader.onerror = () => {
-      setDocError('Failed to read file. Please select another image.');
-    };
-    reader.readAsDataURL(file);
+    setRawFile(file);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (needsDocument && !docFile) {
+    const pwdBytes = new TextEncoder().encode(form.password).length;
+    if (pwdBytes < 10 || pwdBytes > 72) {
+      setError('Password must be between 10 and 72 bytes.');
+      return;
+    }
+
+    if (needsDocument && !rawFile) {
       setError('An organization verification document or certificate is required for this role.');
       return;
     }
@@ -92,19 +84,22 @@ export default function Register() {
     setSubmitting(true);
     try {
       const payload = {
-        name: form.name,
-        email: form.email,
+        name: form.name.trim(),
+        email: form.email.trim(),
         password: form.password,
         role: form.role,
-        ...(form.phone ? { phone: form.phone } : {}),
-        ...(isOrgRole && form.organizationName ? { organizationName: form.organizationName } : {}),
-        ...(needsDocument && docFile ? { verificationDocument: { dataUrl: docFile.dataUrl, fileName: docFile.fileName } } : {}),
+        ...(form.phone ? { phone: form.phone.trim() } : {}),
+        ...(isOrgRole && form.organizationName ? { organizationName: form.organizationName.trim() } : {}),
       };
 
       const user = await register(payload);
+      if (needsDocument && rawFile) {
+        const up = await incidentsApi.uploadFile(rawFile, 'verification_document');
+        await verificationApi.submitDocument(up.fileId);
+      }
       navigate(dashboardPathForRole(user.role), { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed. Please check the provided information.');
+      setError(err.message || 'Registration failed. Please check the provided information.');
     } finally {
       setSubmitting(false);
     }
@@ -213,13 +208,13 @@ export default function Register() {
               />
             </FormField>
 
-            <FormField label="Password (Min. 6 Characters)" id="password" required>
+            <FormField label="Password (Min. 10 Characters)" id="password" required>
               <div className="relative">
                 <Input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={10}
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
                   placeholder="••••••••••••"
@@ -283,20 +278,20 @@ export default function Register() {
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 leading-normal">
-                  Upload an image of your organization registration certificate or official duty identification (PNG, JPEG, WebP, max 2MB).
+                  Upload your organization registration certificate or official duty identification (PNG, JPEG, or PDF, max 5 MB).
                 </p>
 
                 <input
                   type="file"
-                  accept="image/png,image/jpeg,image/webp"
+                  accept="image/png,image/jpeg,application/pdf"
                   onChange={handleFileChange}
                   className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-control file:border file:border-line file:text-xs file:font-semibold file:bg-slate-50 file:text-slate-700 hover:file:bg-slate-100 cursor-pointer"
                 />
 
-                {docFile && (
+                {rawFile && (
                   <p className="text-xs font-medium text-teal-700 flex items-center gap-1.5 pt-1">
                     <IconCheck width={14} height={14} />
-                    <span>{docFile.fileName} ({docFile.sizeKb} KB) verified and ready to upload</span>
+                    <span>{rawFile.name} ({Math.round(rawFile.size / 1024)} KB) ready to upload</span>
                   </p>
                 )}
 

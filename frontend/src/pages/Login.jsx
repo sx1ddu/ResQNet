@@ -1,21 +1,15 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { dashboardPathForRole } from '../utils/roleRouting.js';
 import Button from '../components/ui/Button.jsx';
 import { FormField, Input } from '../components/ui/FormField.jsx';
-import { IconEye, IconEyeOff, IconLock, IconShieldCheck, IconAlertCircle } from '../components/ui/Icons.jsx';
+import { IconEye, IconEyeOff, IconShieldCheck, IconAlertCircle } from '../components/ui/Icons.jsx';
 
-const DEMO_ACCOUNTS = [
-  { label: 'Citizen', email: 'citizen@demo.resqnet.app', role: 'Citizen' },
-  { label: 'EOC Control', email: 'eoc@demo.resqnet.app', role: 'EOC Operations' },
-  { label: 'Rescue Team', email: 'rescue@demo.resqnet.app', role: 'Responder' },
-  { label: 'Hospital', email: 'hospital@demo.resqnet.app', role: 'Facility (Beds)' },
-  { label: 'Shelter', email: 'shelter@demo.resqnet.app', role: 'Facility (Occupants)' },
-  { label: 'Volunteer', email: 'volunteer@demo.resqnet.app', role: 'Community' },
-];
-
-const DEMO_PASSWORD = 'Demo@1234';
+const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+const DemoAccountsPanel = IS_DEMO_MODE
+  ? lazy(() => import('../components/DemoAccountsPanel.jsx'))
+  : null;
 
 export default function Login() {
   const { login } = useAuth();
@@ -37,15 +31,15 @@ export default function Login() {
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(
-        err.response?.data?.message || 'Login failed. Please verify your email and password.'
+        err.message || err.response?.data?.message || 'Login failed. Please verify your email and password.'
       );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const fillDemo = (email) => {
-    setForm({ email, password: DEMO_PASSWORD });
+  const fillDemo = (email, password) => {
+    setForm({ email, password });
     setError('');
   };
 
@@ -163,35 +157,11 @@ export default function Login() {
             </Button>
           </form>
 
-          {/* Quick Demo Credentials Panel */}
-          <div className="rounded-panel border border-line bg-white p-4.5 space-y-3 shadow-panel">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-700">
-                Quick Demo Access Accounts
-              </span>
-              <span className="text-[10px] font-mono text-slate-400">PASSWORD: Demo@1234</span>
-            </div>
-            <p className="text-[11px] text-slate-500 leading-normal">
-              Click any seeded account below to populate credentials and test role-specific workflows:
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => fillDemo(acc.email)}
-                  className={`p-2 rounded-control border text-left transition-colors ${
-                    form.email === acc.email
-                      ? 'bg-blue-100 border-blue-700 text-blue-900 font-bold'
-                      : 'border-line hover:border-slate-400 hover:bg-slate-50 text-slate-700'
-                  }`}
-                >
-                  <p className="text-xs font-semibold truncate">{acc.label}</p>
-                  <p className="text-[10px] text-slate-400 truncate font-mono">{acc.role}</p>
-                </button>
-              ))}
-            </div>
-          </div>
+          {IS_DEMO_MODE && DemoAccountsPanel && (
+            <Suspense fallback={null}>
+              <DemoAccountsPanel selectedEmail={form.email} onSelect={fillDemo} />
+            </Suspense>
+          )}
 
           <p className="text-center text-xs text-slate-600">
             Need to register a new account?{' '}
