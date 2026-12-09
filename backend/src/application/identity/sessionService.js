@@ -136,7 +136,7 @@ function createSessionService({ models, config, logger = console, clock = () => 
             userAgent: meta.userAgent ? String(meta.userAgent).slice(0, 200) : s.userAgent,
           },
         },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
 
       if (!updated) {

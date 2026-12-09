@@ -53,9 +53,9 @@ function createIncidentService({
 
     // 2. Per-user creation limits: 5 per 10 min (non-SOS), 20 per day (all)
     if (rateLimitService) {
-      rateLimitService.checkLimit(`inc:create:day:${actor.id}`, 20, 24 * 60 * 60 * 1000);
+      rateLimitService.checkLimit(`inc:create:day:${actor.id}`, 20, 24 * 60 * 60 * 1000, { token: idempotencyKey });
       if (input.type !== 'sos') {
-        rateLimitService.checkLimit(`inc:create:10m:${actor.id}`, 5, 10 * 60 * 1000);
+        rateLimitService.checkLimit(`inc:create:10m:${actor.id}`, 5, 10 * 60 * 1000, { token: idempotencyKey });
       }
     }
 
@@ -332,14 +332,6 @@ function createIncidentService({
   async function claim(actor, id, { expectedRevision } = {}) {
     assertCan(actor, 'incident.claim', null, { rescueSelfClaim: config.RESCUE_SELF_CLAIM !== false });
 
-    const activeCount = await repo.countDocuments({
-      assignedTeam: actor.id,
-      status: { $in: ['dispatched', 'in_progress'] },
-    });
-    if (activeCount >= maxActiveAssignments) {
-      throw new ConflictError('ASSIGNMENT_LIMIT_REACHED', `Cannot hold more than ${maxActiveAssignments} active assignments`);
-    }
-
     const current = await repo.findById(id);
     if (!current) throw new NotFoundError('INCIDENT_NOT_FOUND', 'Incident not found');
 
@@ -362,34 +354,73 @@ function createIncidentService({
     const reporterReputation = reputationService ? await reputationService.forUser(idOf(current.reportedBy)) : 0.5;
     const derived = derive(nextState, { reporterReputation, now });
 
-    const updated = await repo.conditionalUpdate(
-      id,
-      { assignedTeam: null, status: { $in: ['reported', 'acknowledged'] } },
-      {
-        $set: {
-          assignedTeam: actor.id,
-          status: 'dispatched',
-          assignment,
-          ...derived,
+    // The workload limit (MAX_ACTIVE_ASSIGNMENTS) spans several incident documents, so a plain
+    // count-then-update is racy: two claims by the same team on DIFFERENT incidents could both
+    // pass the count. The count and the incident update therefore run in one transaction that
+    // first writes the team's own User document (claimSeq). Concurrent claims by the same team
+    // write-conflict on that document and are retried sequentially by withTransaction, so the
+    // second claim re-counts after the first has committed.
+    const { Incident } = models;
+    const claimUpdate = {
+      $set: {
+        assignedTeam: actor.id,
+        status: 'dispatched',
+        assignment,
+        ...derived,
+      },
+      $push: {
+        timeline: {
+          $each: [
+            {
+              eventType: 'claimed',
+              fromStatus: current.status,
+              toStatus: 'dispatched',
+              actor: actor.id,
+              actorRole: actor.role,
+              at: now,
+            },
+          ],
+          $slice: -200,
         },
-        $push: {
-          timeline: {
-            $each: [
-              {
-                eventType: 'claimed',
-                fromStatus: current.status,
-                toStatus: 'dispatched',
-                actor: actor.id,
-                actorRole: actor.role,
-                at: now,
-              },
-            ],
-            $slice: -200,
-          },
-        },
-        $inc: { revision: 1 },
-      }
-    );
+      },
+      $inc: { revision: 1 },
+    };
+    const claimFilter = { _id: id, assignedTeam: null, duplicateOf: null, status: { $in: ['reported', 'acknowledged'] } };
+    const activeFilter = { assignedTeam: actor.id, status: { $in: ['dispatched', 'in_progress'] } };
+    const limitError = (activeCount) =>
+      new ConflictError('ASSIGNMENT_LIMIT_REACHED', `Cannot hold more than ${maxActiveAssignments} active assignments`, {
+        details: { maxActiveAssignments, activeAssignments: activeCount },
+      });
+
+    let claimedRaw = null;
+    const session = await Incident.startSession();
+    try {
+      await session.withTransaction(async () => {
+        claimedRaw = null;
+        await User.updateOne({ _id: actor.id }, { $inc: { claimSeq: 1 } }, { session });
+        const activeCount = await Incident.countDocuments(activeFilter, { session });
+        if (activeCount >= maxActiveAssignments) throw limitError(activeCount);
+        claimedRaw = await Incident.findOneAndUpdate(claimFilter, claimUpdate, {
+          returnDocument: 'after',
+          runValidators: true,
+          session,
+        }).lean();
+      });
+    } catch (err) {
+      // A standalone mongod (no replica set) cannot run transactions. Fall back to the plain
+      // count-then-update so local development still works; the workload limit is then only
+      // best-effort under concurrency (documented: use a replica set, as Atlas does).
+      const noTxnSupport = err?.code === 20 || /Transaction numbers are only allowed/i.test(String(err?.message));
+      if (!noTxnSupport) throw err;
+      logger.warn?.('[incidentService] MongoDB transactions unavailable (standalone server); claim limit is best-effort');
+      const activeCount = await Incident.countDocuments(activeFilter);
+      if (activeCount >= maxActiveAssignments) throw limitError(activeCount);
+      claimedRaw = await Incident.findOneAndUpdate(claimFilter, claimUpdate, { returnDocument: 'after', runValidators: true }).lean();
+    } finally {
+      await session.endSession();
+    }
+
+    const updated = claimedRaw ? await repo.findById(id) : null;
 
     if (!updated) {
       const fresh = await repo.findById(id);
@@ -859,35 +890,71 @@ function createIncidentService({
       sets['duplicateSuggestion.decidedAt'] = now;
     }
 
-    const updated = await repo.conditionalUpdate(
-      sourceId,
-      {
-        revision: source.revision,
-        status: { $in: ['reported', 'acknowledged'] },
-        duplicateOf: null,
-      },
-      {
-        $set: sets,
-        $push: {
-          timeline: {
-            $each: [
-              {
-                eventType: 'merged',
-                fromStatus: source.status,
-                toStatus: 'merged',
-                actor: actor.id,
-                actorRole: actor.role,
-                reason: String(reason).trim(),
-                data: { targetId: target._id },
-                at: now,
-              },
-            ],
-            $slice: -200,
-          },
+    const sourceFilter = {
+      revision: source.revision,
+      status: { $in: ['reported', 'acknowledged'] },
+      duplicateOf: null,
+    };
+    const mergeUpdate = {
+      $set: sets,
+      $push: {
+        timeline: {
+          $each: [
+            {
+              eventType: 'merged',
+              fromStatus: source.status,
+              toStatus: 'merged',
+              actor: actor.id,
+              actorRole: actor.role,
+              reason: String(reason).trim(),
+              data: { targetId: target._id },
+              at: now,
+            },
+          ],
+          $slice: -200,
         },
-        $inc: { revision: 1 },
-      }
-    );
+      },
+      $inc: { revision: 1 },
+    };
+
+    // QA-35: the source write and a lock write on the target run in one transaction. Crossed
+    // merges (A->B and B->A) then write the same two documents and conflict, and the retried
+    // transaction sees the other side already merged. Previously each request only wrote its own
+    // source; the post-write re-check below could miss the race when its rollback lost to a
+    // concurrent revision bump (e.g. AI enrichment), leaving A and B merged into each other.
+    const { Incident } = models;
+    const targetLockFilter = {
+      _id: target._id,
+      duplicateOf: null,
+      status: { $nin: ['merged', 'rejected'] },
+    };
+    let updated = null;
+    const session = await Incident.startSession();
+    try {
+      let wrote = false;
+      await session.withTransaction(async () => {
+        wrote = false;
+        const linkedNow = await Incident.countDocuments({ duplicateOf: source._id }, { session });
+        if (linkedNow > 0) throw new ConflictError('HAS_LINKED_REPORTS', 'Source incident has linked reports');
+        const lock = await Incident.updateOne(targetLockFilter, { $inc: { mergeSeq: 1 } }, { session });
+        if (lock.matchedCount !== 1) throw new ConflictError('INVALID_MERGE_TARGET', 'Merge target changed concurrently');
+        const res = await Incident.findOneAndUpdate({ _id: sourceId, ...sourceFilter }, mergeUpdate, {
+          returnDocument: 'after',
+          runValidators: true,
+          session,
+        }).lean();
+        wrote = Boolean(res);
+        if (!wrote) throw new ConflictError('STALE_REVISION', 'Source incident changed before merge completed');
+      });
+      updated = wrote ? await repo.findById(sourceId) : null;
+    } catch (err) {
+      const noTxnSupport = err?.code === 20 || /Transaction numbers are only allowed/i.test(String(err?.message));
+      if (!noTxnSupport) throw err;
+      logger.warn?.('[incidentService] MongoDB transactions unavailable (standalone server); merge uses re-check and rollback only');
+      updated = await repo.conditionalUpdate(sourceId, sourceFilter, mergeUpdate);
+    } finally {
+      await session.endSession();
+    }
 
     if (!updated) {
       throw new ConflictError('STALE_REVISION', 'Source incident changed before merge completed');
@@ -1023,14 +1090,19 @@ function createIncidentService({
     };
   }
 
+  // Optimistic recompute loop. `mutate` may be async and is called AFTER reading the current
+  // revision, so any data it gathers (e.g. the vote aggregate) is at least as new as that
+  // revision; the update only applies if the revision is unchanged, otherwise it retries.
   async function recompute(incidentId, mutate, maxAttempts = 3) {
     const now = clock();
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const cur = await repo.findById(incidentId);
       if (!cur) throw new NotFoundError('INCIDENT_NOT_FOUND', 'Incident not found');
 
-      const patch = mutate(cur);
-      if (patch === null) return { result: cur, events: [] };
+      const rawPatch = await mutate(cur);
+      if (rawPatch === null || rawPatch === undefined) return { result: cur, events: [] };
+
+      const { _timelineEntry: timelineEntry, _filter: extraFilter, ...patch } = rawPatch;
 
       const nextState = { ...cur, ...patch };
       const reporterReputation = reputationService ? await reputationService.forUser(idOf(cur.reportedBy)) : 0.5;
@@ -1040,18 +1112,15 @@ function createIncidentService({
         $set: { ...patch, ...derived },
         $inc: { revision: 1 },
       };
-      if (patch._timelineEntry) {
-        const entry = patch._timelineEntry;
-        delete updateOps.$set._timelineEntry;
-        updateOps.$push = { timeline: { $each: [entry], $slice: -200 } };
+      if (timelineEntry) {
+        updateOps.$push = { timeline: { $each: [timelineEntry], $slice: -200 } };
       }
 
       const updated = await repo.conditionalUpdate(
         incidentId,
-        { revision: cur.revision, ...(patch._filter || {}) },
+        { revision: cur.revision, ...(extraFilter || {}) },
         updateOps
       );
-      if (updateOps.$set._filter) delete updateOps.$set._filter;
 
       if (updated) {
         const events = [buildEvent('incident.updated', updated, { changes: Object.keys(patch) })];

@@ -145,12 +145,18 @@ function createAiEnrichmentService({
     return stuck.length;
   }
 
-  function startSweep() {
+  let bootSweepTimer = null;
+  function startSweep({ initialDelayMs = 30 * 1000 } = {}) {
     if (sweepTimer) return;
     sweepTimer = setInterval(() => {
       sweep().catch(() => {});
     }, 10 * 60 * 1000);
     sweepTimer.unref?.();
+    // Recover incidents left 'pending' by a restart (the in-memory queue does not survive it).
+    bootSweepTimer = setTimeout(() => {
+      sweep().catch(() => {});
+    }, initialDelayMs);
+    bootSweepTimer.unref?.();
   }
 
   async function stop() {
@@ -158,6 +164,10 @@ function createAiEnrichmentService({
     if (sweepTimer) {
       clearInterval(sweepTimer);
       sweepTimer = null;
+    }
+    if (bootSweepTimer) {
+      clearTimeout(bootSweepTimer);
+      bootSweepTimer = null;
     }
     queue.length = 0;
   }

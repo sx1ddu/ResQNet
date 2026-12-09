@@ -55,7 +55,7 @@ function createAlertService({ models, clock = () => new Date() }) {
     const updated = await Alert.findByIdAndUpdate(
       id,
       { $set: { active: false, dismissedBy: actor.id, dismissedAt: now } },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean();
     if (!updated) throw new NotFoundError('ALERT_NOT_FOUND', 'Alert not found');
     return {

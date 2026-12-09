@@ -87,6 +87,22 @@ function createGridFsStorage(getDb) {
       await filesCol().updateOne({ _id: oid }, { $set: sets });
     },
 
+    // Atomically sets metadata only if `expected` still matches (used to link a file exactly once).
+    async updateMetadataIf(fileId, expected, patch) {
+      let oid;
+      try {
+        oid = typeof fileId === 'string' ? new ObjectId(fileId) : fileId;
+      } catch {
+        return false;
+      }
+      const filter = { _id: oid };
+      for (const [k, v] of Object.entries(expected)) filter[`metadata.${k}`] = v;
+      const sets = {};
+      for (const [k, v] of Object.entries(patch)) sets[`metadata.${k}`] = v;
+      const res = await filesCol().updateOne(filter, { $set: sets });
+      return res.modifiedCount === 1;
+    },
+
     async delete(fileId) {
       if (!fileId) return;
       let oid;

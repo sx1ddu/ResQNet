@@ -97,7 +97,7 @@ function createFacilityService({ models }) {
     const updated = await Facility.findOneAndUpdate(
       { _id: id, revision: cur.revision },
       { $set: sets, $inc: { revision: 1 } },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     )
       .populate('managedBy', 'name organizationName')
       .lean();
@@ -134,7 +134,7 @@ function createFacilityService({ models }) {
       const updated = await Facility.findOneAndUpdate(
         { _id: id, revision: cur.revision },
         { $set: { statusMode, status }, $inc: { revision: 1 } },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       )
         .populate('managedBy', 'name organizationName')
         .lean();
@@ -161,7 +161,7 @@ function createFacilityService({ models }) {
       const updated = await Facility.findOneAndUpdate(
         { _id: id, revision: cur.revision },
         { $set: { capacityUsed: input.capacityUsed, status }, $inc: { revision: 1 } },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       )
         .populate('managedBy', 'name organizationName')
         .lean();
@@ -199,7 +199,7 @@ function createFacilityService({ models }) {
           },
         },
       ],
-      { new: true }
+      { returnDocument: 'after', updatePipeline: true }
     )
       .populate('managedBy', 'name organizationName')
       .lean();

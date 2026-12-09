@@ -112,7 +112,13 @@ function createFileService({ storage, models = {}, rateLimitService = null, conf
     if (String(info.metadata?.owner) !== String(actor.id) || info.metadata?.purpose !== purpose || info.metadata?.linkedTo != null) {
       throw new ValidationError('INVALID_ATTACHMENT', 'Referenced file cannot be linked', { status: 422 });
     }
-    await storage.updateMetadata(fileId, { linkedTo });
+    // Conditional write: two concurrent reports referencing the same upload cannot both link it.
+    const linked = storage.updateMetadataIf
+      ? await storage.updateMetadataIf(fileId, { owner: String(actor.id), purpose, linkedTo: null }, { linkedTo })
+      : (await storage.updateMetadata(fileId, { linkedTo }), true);
+    if (!linked) {
+      throw new ValidationError('INVALID_ATTACHMENT', 'Referenced file cannot be linked', { status: 422 });
+    }
     return info;
   }
 

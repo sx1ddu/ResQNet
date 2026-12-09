@@ -1,15 +1,15 @@
 const { assertCan } = require('../../domain/identity/permissions');
 const { assertVoteEligible } = require('../../domain/incident/incidentRules');
 const { wilsonLowerBound } = require('../../domain/incident/trustPolicy');
-const { NotFoundError } = require('../../shared/errors');
+const { OPEN_STATUSES } = require('../../domain/incident/incident.constants');
+const { NotFoundError, ConflictError } = require('../../shared/errors');
 
 function createVoteService({ models, repo, incidentService, rateLimitService = null, clock = () => new Date() }) {
   const { IncidentVote } = models;
 
-  async function recomputeCrowdSummary(incidentId) {
-    const now = clock();
+  async function aggregateCrowdSummary(incidentObjectId, now) {
     const stats = await IncidentVote.aggregate([
-      { $match: { incident: repo.toObjectId ? repo.toObjectId(incidentId) : incidentId } },
+      { $match: { incident: incidentObjectId } },
       {
         $group: {
           _id: '$vote',
@@ -28,7 +28,7 @@ function createVoteService({ models, repo, incidentService, rateLimitService = n
     const disputeVoters = byType.get('dispute')?.fullVoters || 0;
     const n = confirmWeighted + disputeWeighted;
 
-    const crowdSummary = {
+    return {
       confirmCount: confirmWeighted,
       disputeCount: disputeWeighted,
       confirmVoters,
@@ -37,8 +37,17 @@ function createVoteService({ models, repo, incidentService, rateLimitService = n
       wilsonDisputeLB: wilsonLowerBound(disputeWeighted, n),
       updatedAt: now,
     };
+  }
 
-    const { result, events } = await incidentService.recompute(incidentId, () => ({ crowdSummary }));
+  // The aggregate is taken inside the optimistic recompute loop (after the incident revision
+  // has been read), so two concurrent votes can no longer overwrite each other's crowd summary
+  // with an older aggregate: the loser of the revision race re-reads and re-aggregates.
+  async function recomputeCrowdSummary(incidentObjectId) {
+    let crowdSummary = null;
+    const { result, events } = await incidentService.recompute(incidentObjectId, async () => {
+      crowdSummary = await aggregateCrowdSummary(incidentObjectId, clock());
+      return { crowdSummary };
+    });
     return { crowdSummary, incident: result, events };
   }
 
@@ -96,7 +105,22 @@ function createVoteService({ models, repo, incidentService, rateLimitService = n
     if (!incident) throw new NotFoundError('INCIDENT_NOT_FOUND', 'Incident not found');
 
     assertCan(actor, 'incident.vote', incident);
-    await IncidentVote.deleteOne({ incident: incident._id, voter: actor.id });
+    // Votes on closed incidents are frozen; withdrawing would silently change a closed trust score.
+    if (!OPEN_STATUSES.includes(incident.status)) {
+      throw new ConflictError('VOTING_CLOSED', 'Voting is closed for non-open incidents');
+    }
+    const removed = await IncidentVote.deleteOne({ incident: incident._id, voter: actor.id });
+    if (!removed?.deletedCount) {
+      return {
+        result: {
+          vote: null,
+          crowdSummary: incident.crowdSummary || null,
+          trustScore: incident.verification?.trustScore,
+          trustState: incident.verification?.trustState,
+        },
+        events: [],
+      };
+    }
 
     const { crowdSummary, incident: updatedIncident, events } = await recomputeCrowdSummary(incident._id);
     return {

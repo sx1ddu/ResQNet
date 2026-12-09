@@ -6,10 +6,16 @@ function idOf(v) {
   return typeof v === 'object' && v._id ? String(v._id) : String(v);
 }
 
+// One logical event may be delivered to several rooms (e.g. role:eoc AND user:<reporter> when
+// an EOC operator is also the reporter). The eventId is generated once per logical event so the
+// client can de-duplicate those deliveries.
+const EVENT_ID = Symbol('eventId');
+
 function envelope(event, summary) {
+  if (!event[EVENT_ID]) event[EVENT_ID] = eventId();
   return {
     type: event.type,
-    eventId: eventId(),
+    eventId: event[EVENT_ID],
     occurredAt: new Date().toISOString(),
     resource: event.resource,
     id: String(event.id),

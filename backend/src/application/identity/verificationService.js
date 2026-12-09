@@ -10,6 +10,13 @@ function createVerificationService({ models, fileService = null, clock = () => n
     assertCan(actor, 'verification.submit');
     const now = clock();
 
+    // Check the state before linking the upload: previously a submission from a pending or
+    // approved account linked (consumed) the uploaded file and only then answered 409.
+    const prev = await User.findById(actor.id).select('role verification.status verification.document.fileId').lean();
+    if (!prev || !ORG_ROLES.includes(prev.role) || !['not_submitted', 'rejected'].includes(prev.verification?.status)) {
+      throw new ConflictError('CONFLICT', 'Verification cannot be submitted in its current state');
+    }
+
     let linkedDoc = null;
     if (fileId && fileService) {
       const linked = await fileService.link(actor, fileId, {
@@ -36,7 +43,6 @@ function createVerificationService({ models, fileService = null, clock = () => n
       };
     }
 
-    const prev = await User.findById(actor.id).select('verification.document.fileId').lean();
     const oldFileId = prev?.verification?.document?.fileId;
 
     const updated = await User.findOneAndUpdate(
@@ -58,7 +64,7 @@ function createVerificationService({ models, fileService = null, clock = () => n
           },
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     )
       .select('name email role accountStatus verification organizationName phone createdAt')
       .lean();
@@ -138,7 +144,7 @@ function createVerificationService({ models, fileService = null, clock = () => n
           },
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     )
       .select('name email role accountStatus verification organizationName phone createdAt')
       .lean();

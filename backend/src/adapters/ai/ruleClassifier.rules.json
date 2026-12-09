@@ -1,5 +1,5 @@
 {
-  "rulesVersion": 2,
+  "rulesVersion": 3,
   "categories": {
     "medical": {
       "keywords": {
@@ -113,7 +113,14 @@
       }
     }
   },
-  "priority": ["medical", "fire", "structural", "flood", "earthquake", "other"],
+  "priority": [
+    "medical",
+    "fire",
+    "structural",
+    "flood",
+    "earthquake",
+    "other"
+  ],
   "severity": {
     "criticalPhrases": [
       "not breathing",
@@ -149,7 +156,10 @@
       "no injuries",
       "minor",
       "small crack",
-      "advisory"
+      "advisory",
+      "false alarm",
+      "cooking",
+      "drill"
     ]
   }
 }

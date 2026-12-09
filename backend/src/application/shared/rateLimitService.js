@@ -4,9 +4,43 @@ function createRateLimitService() {
   const buckets = new Map();
   const accountFailures = new Map();
 
-  function checkLimit(key, max, windowMs) {
+  // Buckets are keyed per user and operation; without pruning, keys of idle users would
+  // accumulate for the lifetime of the process. Prune expired timestamps every few minutes.
+  let lastPrune = Date.now();
+  const PRUNE_EVERY_MS = 5 * 60 * 1000;
+  const MAX_WINDOW_MS = 24 * 60 * 60 * 1000;
+  function pruneIfDue(now) {
+    if (now - lastPrune < PRUNE_EVERY_MS) return;
+    lastPrune = now;
+    for (const [k, entries] of buckets) {
+      const newest = entries[entries.length - 1];
+      if (!newest || now - newest > MAX_WINDOW_MS) buckets.delete(k);
+    }
+    for (const [k, tokens] of countedTokens) {
+      for (const [t, at] of tokens) if (now - at > MAX_WINDOW_MS) tokens.delete(t);
+      if (tokens.size === 0) countedTokens.delete(k);
+    }
+    for (const [k, rec] of accountFailures) {
+      if (now - rec.windowStart > 15 * 60 * 1000 && (!rec.lockedUntil || now > rec.lockedUntil)) {
+        accountFailures.delete(k);
+      }
+    }
+  }
+
+  // Tokens already counted per bucket (e.g. idempotency keys): retries of the same logical
+  // request must not consume quota, otherwise a client retrying after a network error is
+  // answered 429 instead of receiving its original incident.
+  const countedTokens = new Map();
+
+  function checkLimit(key, max, windowMs, { token } = {}) {
     const now = Date.now();
+    pruneIfDue(now);
     const cutoff = now - windowMs;
+    if (token) {
+      const seen = countedTokens.get(key);
+      const at = seen?.get(token);
+      if (at && at > cutoff) return;
+    }
     const entries = (buckets.get(key) || []).filter((t) => t > cutoff);
     if (entries.length >= max) {
       const oldest = entries[0];
@@ -18,6 +52,10 @@ function createRateLimitService() {
     }
     entries.push(now);
     buckets.set(key, entries);
+    if (token) {
+      if (!countedTokens.has(key)) countedTokens.set(key, new Map());
+      countedTokens.get(key).set(token, now);
+    }
   }
 
   function assertAccountLoginAllowed(email) {
@@ -60,6 +98,7 @@ function createRateLimitService() {
 
   function clearAll() {
     buckets.clear();
+    countedTokens.clear();
     accountFailures.clear();
   }
 
