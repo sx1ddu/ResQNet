@@ -75,6 +75,8 @@ function computeAllowedActions(incident, actor) {
 function presentIncident(view, incident, actor = null, { linkedReportCount } = {}) {
   if (!incident || !view) return null;
   const base = {
+    // `view` is the OpenAPI discriminator of IncidentView (public | owner | responder | eoc).
+    view,
     id: String(incident._id || incident.id),
     type: incident.type,
     category: incident.category,

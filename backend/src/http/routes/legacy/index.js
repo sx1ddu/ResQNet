@@ -30,7 +30,6 @@ function createLegacyRouter({
   incidentService,
   incidentQueryService,
   voteService,
-  facilityService,
   facilityQueryService,
   alertService,
   classificationService,

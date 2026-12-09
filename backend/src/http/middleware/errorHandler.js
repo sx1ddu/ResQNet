@@ -40,14 +40,25 @@ function mapDuplicateKeyError(err) {
   return new ConflictError('CONFLICT', 'A conflicting record already exists', { cause: err });
 }
 
+const DATABASE_ERROR_NAMES = new Set([
+  'MongoServerSelectionError',
+  'MongoNetworkError',
+  'MongoNetworkTimeoutError',
+  'MongoNotConnectedError',
+  'MongoTopologyClosedError',
+  'MongoPoolClearedError',
+  'MongoServerClosedError',
+  'MongoExpiredSessionError',
+]);
+
 function isDatabaseError(err) {
   const name = err?.name || '';
   const msg = String(err?.message || '');
   return (
-    name === 'MongoServerSelectionError' ||
-    name === 'MongoNetworkError' ||
-    name === 'MongoNetworkTimeoutError' ||
+    DATABASE_ERROR_NAMES.has(name) ||
     (name === 'MongooseError' && msg.includes('buffering timed out')) ||
+    // bufferCommands=false: Mongoose refuses queries while disconnected (e.g. Mongo not started yet)
+    (name === 'MongooseError' && msg.includes('before initial connection is complete')) ||
     msg.includes('Client must be connected before running operations') ||
     msg.includes('Topology is closed')
   );
@@ -153,4 +164,4 @@ function createErrorHandler({ logger, config = {} } = {}) {
   };
 }
 
-module.exports = { createErrorHandler, normaliseError, GENERIC_MESSAGES };
+module.exports = { createErrorHandler, normaliseError, isDatabaseError, GENERIC_MESSAGES };

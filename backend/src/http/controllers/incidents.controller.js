@@ -1,5 +1,16 @@
 const asyncHandler = require('express-async-handler');
-const { incidentViewFor } = require('../../domain/identity/permissions');
+const { incidentViewFor, can } = require('../../domain/identity/permissions');
+const { assertVoteEligible } = require('../../domain/incident/incidentRules');
+
+function canActorVote(actor, incident) {
+  if (!can(actor, 'incident.vote', incident)) return false;
+  try {
+    assertVoteEligible(actor, incident, null, new Date());
+    return true;
+  } catch {
+    return false;
+  }
+}
 const { presentIncident } = require('../presenters/incidentPresenter');
 
 function createIncidentsController({ incidentService, incidentQueryService, voteService, publisher }) {
@@ -18,10 +29,13 @@ function createIncidentsController({ incidentService, incidentQueryService, vote
     list: asyncHandler(async (req, res) => {
       const { scope, cursor, limit, ...filters } = req.valid.query;
       const page = await incidentQueryService.listForActor(req.actor, { scope, filters, cursor, limit });
-      const items = page.items.map((inc) => {
-        const view = incidentViewFor(req.actor, inc, { handover: scope === 'handover' }) || 'public';
-        return presentIncident(view, inc, req.actor);
-      });
+      // Never fall back to a broader view: items the caller may not see are dropped.
+      const items = page.items
+        .map((inc) => {
+          const view = incidentViewFor(req.actor, inc, { handover: scope === 'handover' });
+          return view ? presentIncident(view, inc, req.actor) : null;
+        })
+        .filter(Boolean);
       res.json({
         data: items,
         meta: {
@@ -43,9 +57,16 @@ function createIncidentsController({ incidentService, incidentQueryService, vote
     get: asyncHandler(async (req, res) => {
       const { incident, view, linkedReportCount } = await incidentQueryService.getForActor(req.actor, req.valid.params.id);
       const data = presentIncident(view, incident, req.actor, { linkedReportCount });
-      if (view === 'owner' || view === 'responder') {
+      // Voters see an incident through the public (or responder) view, so that is where their own
+      // vote and eligibility must be returned. The reporter can never vote on their own report.
+      if (view === 'public' || view === 'responder') {
         const ownVote = await voteService.getOwnVote(req.actor, req.valid.params.id);
         data.myVote = ownVote.vote;
+        data.canVote = canActorVote(req.actor, incident);
+        data.crowdSummary = {
+          confirmCount: incident.crowdSummary?.confirmCount || 0,
+          disputeCount: incident.crowdSummary?.disputeCount || 0,
+        };
       }
       res.json({
         data,

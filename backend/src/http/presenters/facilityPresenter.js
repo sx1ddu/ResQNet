@@ -6,6 +6,7 @@ function presentFacility(view, facility) {
   const occupancyPercent = Math.min(100, Math.max(0, Math.round((used / total) * 100)));
 
   const base = {
+    view,
     id: String(facility._id || facility.id),
     type: facility.type,
     name: facility.name,

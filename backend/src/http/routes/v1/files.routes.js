@@ -9,10 +9,13 @@ const FileParams = z.object({ fileId: objectId }).strict();
 
 function createFilesRoutes({ filesController, authenticate }) {
   const router = express.Router();
-  router.use(authenticate);
+  // This router is mounted at '/', so authentication is attached per route. A router-level
+  // `router.use(authenticate)` here would run for EVERY /api/v1 request that reaches this
+  // router - including public endpoints mounted later (GET /alerts/active) and unknown routes,
+  // which then answered 401 instead of 200/404.
 
-  router.post('/uploads', uploadMiddleware.single('file'), validate({ body: UploadBody }), filesController.upload);
-  router.get('/files/:fileId', validate({ params: FileParams }), filesController.getFile);
+  router.post('/uploads', authenticate, uploadMiddleware.single('file'), validate({ body: UploadBody }), filesController.upload);
+  router.get('/files/:fileId', authenticate, validate({ params: FileParams }), filesController.getFile);
 
   return router;
 }

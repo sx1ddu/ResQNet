@@ -66,7 +66,9 @@ function buildApp({ config, logger, services, models, publisher }) {
 
   // 5. Rate limiters before body parsers
   const rateLimiters = createRateLimiters(config);
-  app.use('/api/v1', rateLimiters.ipLimiter);
+  // Applies to /api/v1 and the legacy /api compatibility routes alike (the legacy routes
+  // were previously not rate limited at all).
+  app.use('/api', rateLimiters.ipLimiter);
 
   // 6. Structured HTTP request logging
   if (config.NODE_ENV !== 'test' && logger) {
