@@ -5,7 +5,6 @@ import CitizenLayout from '../layouts/CitizenLayout.jsx';
 import EOCLayout from '../layouts/EOCLayout.jsx';
 import RescueLayout from '../layouts/RescueLayout.jsx';
 import FacilityLayout from '../layouts/FacilityLayout.jsx';
-import { IconCheck, IconShieldCheck } from '../components/ui/Icons.jsx';
 
 export default function AccessibilityPage() {
   const { user } = useAuth();

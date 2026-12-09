@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { assistantApi } from '../../features/assistant/api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { IconX, IconSparkles, IconSend, IconAlertCircle } from '../ui/Icons.jsx';
+import { IconX, IconSparkles, IconSend } from '../ui/Icons.jsx';
 import { SeverityIndicator } from '../ui/Indicators.jsx';
 
 const DISPATCHER_ROLES = ['eoc', 'admin', 'rescue_team'];
@@ -153,10 +153,11 @@ export function AssistantChat({ dark = false }) {
                       </p>
                       {m.incidents.map((inc) => (
                         <button
-                          key={inc._id}
+                          key={inc.id}
                           onClick={() => {
                             setOpen(false);
-                            navigate(isDispatcher ? `/eoc/incidents/${inc._id}` : `/eoc`);
+                            // Presenters expose `id` (not Mongo `_id`); rescue teams use their own detail route.
+                            navigate(user?.role === 'rescue_team' ? `/rescue/incidents/${inc.id}` : `/eoc/incidents/${inc.id}`);
                           }}
                           className={`w-full flex items-center justify-between gap-2 p-1.5 rounded-control text-left border transition-colors ${
                             dark

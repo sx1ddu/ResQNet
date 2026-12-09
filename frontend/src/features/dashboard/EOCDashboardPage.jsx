@@ -104,7 +104,7 @@ export function EOCDashboardPage() {
 
         {/* Escalation Strip */}
         {escalatedItems.length > 0 && (
-          <div className="p-4 rounded-panel border border-coral-300 bg-coral-50/70 space-y-2">
+          <div className="p-4 rounded-panel border border-coral-300 bg-coral-50 space-y-2">
             <div className="text-xs font-mono font-bold uppercase text-coral-800">
               Escalated Attention Required ({escalatedItems.length})
             </div>

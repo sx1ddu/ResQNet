@@ -1,15 +1,42 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CitizenLayout from '../../layouts/CitizenLayout.jsx';
 import { useIncidentList, useIncident, useIncidentCommand } from '../incidents/hooks.js';
 import { QueryState } from '../../shared/components/QueryState.jsx';
 import { VotePanel } from '../incidents/components/VotePanel.jsx';
 import { STATUS_LABELS } from '../../shared/constants/incident.js';
+import { useGeolocation } from '../../shared/hooks/useGeolocation.js';
+
+// Half-width of the 'nearby' search box in degrees (~22 km); the API allows at most 0.5 degrees.
+const NEARBY_HALF_SPAN_DEG = 0.2;
 
 export function CitizenDashboardPage() {
   const [selectedNearbyId, setSelectedNearbyId] = useState(null);
+  const geo = useGeolocation();
+  const { requestFix } = geo;
+  useEffect(() => {
+    requestFix();
+  }, [requestFix]);
+
+  // Without a bbox the 'nearby' scope returns every open incident, so the area is only claimed
+  // when the browser actually provided a position.
+  const nearbyFilters = useMemo(() => {
+    if (!geo.coords) return {};
+    const { lng, lat } = geo.coords;
+    const r = (n) => Math.round(n * 1000) / 1000;
+    return {
+      bbox: [
+        r(Math.max(-180, lng - NEARBY_HALF_SPAN_DEG)),
+        r(Math.max(-90, lat - NEARBY_HALF_SPAN_DEG)),
+        r(Math.min(180, lng + NEARBY_HALF_SPAN_DEG)),
+        r(Math.min(90, lat + NEARBY_HALF_SPAN_DEG)),
+      ].join(','),
+    };
+  }, [geo.coords]);
+  const hasArea = Boolean(nearbyFilters.bbox);
+
   const mineQuery = useIncidentList('mine');
-  const nearbyQuery = useIncidentList('nearby');
+  const nearbyQuery = useIncidentList('nearby', nearbyFilters, { enabled: !['idle', 'locating'].includes(geo.status) });
   const selectedQuery = useIncident(selectedNearbyId, { enabled: Boolean(selectedNearbyId) });
   const voteCommands = useIncidentCommand(selectedNearbyId);
 
@@ -66,8 +93,16 @@ export function CitizenDashboardPage() {
 
         <section className="space-y-3">
           <h2 className="text-sm font-mono font-bold uppercase text-slate-700">
-            Nearby Open Incidents (Privacy-Projected · {nearbyIncidents.length})
+            {hasArea ? 'Nearby Open Incidents' : 'Open Incidents (all areas)'} (Privacy-Projected · {nearbyIncidents.length})
           </h2>
+          {!hasArea && !['idle', 'locating'].includes(geo.status) && (
+            <p className="text-xs text-slate-500">
+              Location unavailable, so incidents from all areas are shown.{' '}
+              <button type="button" onClick={requestFix} className="underline font-semibold">
+                Use my location
+              </button>
+            </p>
+          )}
           <QueryState
             query={nearbyQuery}
             isEmpty={nearbyIncidents.length === 0}
@@ -101,7 +136,10 @@ export function CitizenDashboardPage() {
             </div>
           </QueryState>
 
-          {selectedNearbyId && selectedQuery.data && (
+          {selectedNearbyId && selectedQuery.data && selectedQuery.data.view === 'owner' && (
+            <p className="text-xs text-slate-500">This is your own report; others can corroborate it.</p>
+          )}
+          {selectedNearbyId && selectedQuery.data && selectedQuery.data.view !== 'owner' && (
             <VotePanel incident={selectedQuery.data} commands={voteCommands} />
           )}
         </section>

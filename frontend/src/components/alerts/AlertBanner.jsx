@@ -10,13 +10,30 @@ export function AlertBanner({ dark = false }) {
   const { connected } = useConnection();
   const [dismissedLocally, setDismissedLocally] = useState(new Set());
 
-  const { data: alerts = [] } = useQuery({
+  const { data: alerts = [], isError, refetch } = useQuery({
     queryKey: qk.alerts.active(),
     queryFn: () => alertsApi.listActive(),
     refetchInterval: () => (connected ? false : 30000),
   });
 
   const visibleAlerts = alerts.filter((a) => !dismissedLocally.has(a.id));
+
+  // A failed check must never look like an all-clear: show an explicit warning instead of nothing.
+  if (isError && visibleAlerts.length === 0) {
+    return (
+      <div
+        role="status"
+        className={`mb-4 flex items-center justify-between gap-3 p-3 rounded-panel border text-xs ${
+          dark ? 'bg-amber-950/70 border-amber-800 text-amber-100' : 'bg-amber-50 border-amber-300 text-amber-900'
+        }`}
+      >
+        <span>Unable to check for active emergency alerts. Check official channels or call 112.</span>
+        <button type="button" onClick={() => refetch()} className="px-2 py-1 rounded-control border border-current font-semibold">
+          Retry
+        </button>
+      </div>
+    );
+  }
   if (visibleAlerts.length === 0) return null;
 
   const hasCritical = visibleAlerts.some((a) => a.severity === 'critical');

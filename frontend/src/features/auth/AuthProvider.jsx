@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshAccessToken, setAccessToken, setAuthCallbacks } from '../../lib/apiClient.js';
 import { reconnectSocketWithFreshAuth } from '../../lib/socketClient.js';
@@ -13,12 +13,24 @@ export function AuthProvider({ children }) {
   const [isDemoMode, setIsDemoMode] = useState(import.meta.env.VITE_DEMO_MODE === 'true');
   const [sessionNotice, setSessionNotice] = useState(null);
 
+  // Tracks whether this tab currently holds a signed-in session. An anonymous visitor's first
+  // refresh attempt also ends in 401; that must not wipe the query cache (previously
+  // queryClient.clear() ran mid-request and left public pages such as /alerts stuck on "Loading…").
+  const authenticatedRef = useRef(false);
+  useEffect(() => {
+    authenticatedRef.current = status === 'authenticated';
+  }, [status]);
+
   const clearSession = useCallback(
     (reason = null) => {
+      const wasAuthenticated = authenticatedRef.current;
+      authenticatedRef.current = false;
       setAccessToken(null);
       setUser(null);
       setStatus('anonymous');
-      queryClient.clear();
+      if (!wasAuthenticated) return;
+      // Drop the previous user's data but keep observers attached: active (public) queries refetch.
+      queryClient.resetQueries();
       if (reason === 'SESSION_REVOKED' || reason === 'reuse_detected') {
         setSessionNotice('Your session expired or was revoked. Please sign in again.');
       }
@@ -61,6 +73,7 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     setSessionNotice(null);
     const data = await authApi.login({ email, password });
+    authenticatedRef.current = true;
     setUser(data.user);
     setStatus('authenticated');
     reconnectSocketWithFreshAuth();
@@ -70,6 +83,7 @@ export function AuthProvider({ children }) {
   const register = async (payload) => {
     setSessionNotice(null);
     const data = await authApi.register(payload);
+    authenticatedRef.current = true;
     setUser(data.user);
     setStatus('authenticated');
     reconnectSocketWithFreshAuth();

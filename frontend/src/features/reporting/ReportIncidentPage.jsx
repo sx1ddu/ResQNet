@@ -16,7 +16,7 @@ export function ReportIncidentPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('other');
-  const [reportedSeverity, setReportedSeverity] = useState('medium');
+  const [reportedSeverity, setReportedSeverity] = useState(null);
   const [location, setLocation] = useState(null);
   const [reporterLocation, setReporterLocation] = useState(null);
   const [aiPreview, setAiPreview] = useState(null);
@@ -75,8 +75,10 @@ export function ReportIncidentPage() {
       type,
       title: title.trim(),
       description: description.trim(),
-      category,
-      reportedSeverity,
+      // 'other' and an unset urgency are not sent: the server then relies on the SOS floor and
+      // the classifier instead of a silently pre-selected value.
+      ...(category && category !== 'other' ? { category } : {}),
+      ...(reportedSeverity ? { reportedSeverity } : {}),
       location,
       ...(reporterLocation ? { reporterLocation } : {}),
       ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
@@ -142,7 +144,7 @@ export function ReportIncidentPage() {
 
         {status === 'retrying' && (
           <div role="status" className="p-3.5 rounded-control bg-amber-50 border border-amber-300 text-amber-900 text-xs">
-            Still trying – your report is saved on this device and retrying safely…
+            Connection problem – retrying safely. Retries reuse the same request key, so no duplicate report will be created…
           </div>
         )}
 

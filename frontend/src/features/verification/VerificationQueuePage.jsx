@@ -44,6 +44,7 @@ export function VerificationQueuePage() {
             <p className="text-xs text-slate-500">Review registration documents for rescue teams, hospitals, and shelters.</p>
           </div>
           <select
+            aria-label="Filter submissions by status"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
@@ -71,7 +72,7 @@ export function VerificationQueuePage() {
                   type="button"
                   onClick={() => setSelectedId(u.id)}
                   className={`w-full text-left p-3.5 rounded-panel border transition-colors ${
-                    selectedId === u.id ? 'border-blue-700 bg-blue-50/60' : 'border-line bg-white dark:bg-surfaceDark-panel'
+                    selectedId === u.id ? 'border-blue-700 bg-blue-50/60 dark:bg-blue-900/40' : 'border-line bg-white dark:bg-surfaceDark-panel'
                   }`}
                 >
                   <div className="flex items-center justify-between">

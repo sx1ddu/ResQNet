@@ -8,8 +8,6 @@ import FacilityLayout from '../layouts/FacilityLayout.jsx';
 import {
   IconCheck,
   IconShieldCheck,
-  IconAlertTriangle,
-  IconInfo,
 } from '../components/ui/Icons.jsx';
 
 const PROTOCOLS = [

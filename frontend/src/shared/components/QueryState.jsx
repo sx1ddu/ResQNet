@@ -40,7 +40,7 @@ export function QueryState({
   if (query.isPending) {
     return (
       loading || (
-        <div className="p-8 text-center text-xs font-mono text-slate-500 animate-pulse">
+        <div role="status" className="p-8 text-center text-xs font-mono text-slate-600">
           Loading…
         </div>
       )

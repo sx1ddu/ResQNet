@@ -23,6 +23,7 @@ export function CitizenFacilitiesPage() {
             <p className="text-xs text-slate-500">Live operational status and occupancy indicators.</p>
           </div>
           <select
+            aria-label="Filter facilities by type"
             value={type}
             onChange={(e) => setType(e.target.value)}
             className="rounded-control border border-line bg-white px-3 py-1.5 text-xs"

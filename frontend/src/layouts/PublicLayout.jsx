@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { dashboardPathForRole } from '../utils/roleRouting.js';
-import { IconMenu, IconX, IconShieldCheck } from '../components/ui/Icons.jsx';
+import { IconMenu, IconX } from '../components/ui/Icons.jsx';
 import Button from '../components/ui/Button.jsx';
 
 export function PublicLayout({ children }) {
@@ -162,7 +162,7 @@ export function PublicLayout({ children }) {
             </Link>
           </div>
 
-          <div className="text-slate-400 text-center sm:text-right">
+          <div className="text-slate-500 text-center sm:text-right">
             Designed for coordination. Not a replacement for official local emergency services.
           </div>
         </div>

@@ -88,6 +88,11 @@ export function applyRealtimeEvent(queryClient, evt, { onAuthRevoked, onVerifica
       if (evt.id) {
         fetchIncidentCoalesced(queryClient, evt.id);
       }
+      // Status/assignment changes can move an incident in or out of a scope (e.g. it leaves the
+      // claimable list once another team claims it), so active lists are refetched.
+      if (['incident.statusChanged', 'incident.assigned', 'incident.merged'].includes(evt.type)) {
+        queryClient.invalidateQueries({ queryKey: ['incidents', 'list'], refetchType: 'active' });
+      }
       queryClient.invalidateQueries({ queryKey: qk.incidents.summary() });
       if (evt.type === 'incident.assigned' && onLiveAnnounce) {
         onLiveAnnounce(

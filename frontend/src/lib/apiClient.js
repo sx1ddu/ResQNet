@@ -73,12 +73,24 @@ async function runLockedRefresh() {
     } catch (err) {
       const apiErr = normaliseApiError(err);
       if (apiErr.status === 409 && apiErr.code === 'REFRESH_RACE') {
+        // Another tab rotated the cookie a moment ago; retry once with the new cookie.
         await new Promise((r) => setTimeout(r, 200));
-        const retryRes = await rawAxios.post('/auth/refresh');
-        const retryData = retryRes.data?.data ?? retryRes.data;
-        accessToken = retryData.accessToken;
-        onTokenUpdated(accessToken, retryData.user || null);
-        return retryData;
+        try {
+          const retryRes = await rawAxios.post('/auth/refresh');
+          const retryData = retryRes.data?.data ?? retryRes.data;
+          accessToken = retryData.accessToken;
+          onTokenUpdated(accessToken, retryData.user || null);
+          refreshChannel?.postMessage({ type: 'TOKEN_UPDATED', accessToken, user: retryData.user || null });
+          return retryData;
+        } catch (retryErr) {
+          const retryApiErr = normaliseApiError(retryErr);
+          if (retryApiErr.status === 401 || retryApiErr.status === 403) {
+            accessToken = null;
+            onAuthCleared(retryApiErr.code);
+            refreshChannel?.postMessage({ type: 'AUTH_CLEARED', reason: retryApiErr.code });
+          }
+          throw retryApiErr;
+        }
       }
       // Logout ONLY on 401/403 (never on 5xx/network outage, F-11)
       if (apiErr.status === 401 || apiErr.status === 403) {

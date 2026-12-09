@@ -11,14 +11,16 @@ export function SeverityPicker({ value, onChange, isSos = false, suggested = nul
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold">Urgency Assessment</span>
+        <span id="severity-picker-label" className="text-xs font-semibold">
+          Urgency Assessment <span className="font-normal text-slate-500">(optional)</span>
+        </span>
         {suggested && (
           <span className="text-[11px] font-mono text-slate-500">
             Suggested: <strong className="uppercase">{suggested}</strong>
           </span>
         )}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="group" aria-labelledby="severity-picker-label">
         {SEVERITY_OPTIONS.map((opt) => {
           const disabled = isSos && (opt.value === 'low' || opt.value === 'medium');
           const active = value === opt.value;
@@ -27,7 +29,8 @@ export function SeverityPicker({ value, onChange, isSos = false, suggested = nul
               key={opt.value}
               type="button"
               disabled={disabled}
-              onClick={() => onChange(opt.value)}
+              aria-pressed={active}
+              onClick={() => onChange(active ? null : opt.value)}
               className={`p-2.5 rounded-control border text-left transition-colors ${
                 active
                   ? 'border-blue-700 bg-blue-50 text-blue-950 font-semibold'
@@ -42,7 +45,7 @@ export function SeverityPicker({ value, onChange, isSos = false, suggested = nul
       </div>
       {isSos && (
         <p className="text-[11px] text-coral-700 font-medium">
-          SOS emergencies always enforce a minimum severity of High.
+          SOS emergencies always enforce a minimum severity of High. Leave urgency unselected if you are not sure.
         </p>
       )}
     </div>

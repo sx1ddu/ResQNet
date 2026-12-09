@@ -84,3 +84,32 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Dark operations layouts (EOC, rescue) set `.dark` on their root and inherit a light text colour.
+ * Many shared components were written for the light theme only, which left near-white text on
+ * white cards/selects and grey text below WCAG AA on the dark background (axe-core findings).
+ * These rules sit in the components layer, so explicit `dark:` utilities still take precedence.
+ */
+@layer components {
+  .dark .text-slate-400 { color: #8E9AA7; }
+  .dark .text-slate-500 { color: #9AA6B2; }
+  .dark .text-slate-600 { color: #AEB8C2; }
+  .dark .text-slate-700 { color: #C6CED6; }
+  .dark .text-blue-700 { color: #8DB0F2; }
+  .dark .text-coral-700 { color: #F2937F; }
+
+  /* Light "islands" (white or pale cards, chips and form controls without a dark: background) */
+  .dark :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-blue-50, .bg-teal-50, .bg-coral-50, .bg-amber-50):not([class*='dark:bg-']) {
+    color: #101B2A;
+  }
+  .dark :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-blue-50, .bg-teal-50, .bg-coral-50, .bg-amber-50):not([class*='dark:bg-']) :is(.text-slate-400, .text-slate-500, .text-slate-600) {
+    color: #5D6B78;
+  }
+  .dark :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-blue-50, .bg-teal-50, .bg-coral-50, .bg-amber-50):not([class*='dark:bg-']) .text-blue-700 {
+    color: #2457C5;
+  }
+  .dark :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-blue-50, .bg-teal-50, .bg-coral-50, .bg-amber-50):not([class*='dark:bg-']) .text-coral-700 {
+    color: #B8402F;
+  }
+}

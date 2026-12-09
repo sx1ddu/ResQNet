@@ -9,7 +9,6 @@ import { FormField, Input, Select } from '../components/ui/FormField.jsx';
 import {
   IconEye,
   IconEyeOff,
-  IconShieldCheck,
   IconFileText,
   IconCheck,
   IconAlertCircle,
@@ -145,7 +144,7 @@ export default function Register() {
           </div>
         </div>
 
-        <div className="pt-8 border-t border-ink-800 text-xs text-slate-500 font-mono">
+        <div className="pt-8 border-t border-ink-800 text-xs text-slate-300 font-mono">
           EOC administration accounts are created through authorized municipal provisioning only.
         </div>
       </aside>
@@ -253,7 +252,7 @@ export default function Register() {
                   required
                   value={form.organizationName}
                   onChange={(e) => setForm({ ...form, organizationName: e.target.value })}
-                  placeholder="e.g. Lokmanya Municipal Hospital / NDRF Team 4"
+                  placeholder="e.g. City General Hospital / Rescue Team 4"
                 />
               </FormField>
             )}

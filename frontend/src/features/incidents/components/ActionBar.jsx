@@ -140,6 +140,7 @@ export function ActionBar({ incident, commands, onConflict }) {
         <form onSubmit={handleResolveSubmit} className="p-4 rounded-panel border border-teal-300 bg-teal-50/50 space-y-3">
           <div className="text-xs font-bold text-teal-900">Resolve Incident</div>
           <select
+            aria-label="Resolution code"
             value={resCode}
             onChange={(e) => setResCode(e.target.value)}
             className="w-full rounded-control border border-line bg-white px-2.5 py-1.5 text-xs"
@@ -151,6 +152,7 @@ export function ActionBar({ incident, commands, onConflict }) {
             ))}
           </select>
           <textarea
+            aria-label="Resolution note"
             rows={2}
             value={resNote}
             onChange={(e) => setResNote(e.target.value)}

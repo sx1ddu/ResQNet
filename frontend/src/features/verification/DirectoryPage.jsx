@@ -22,13 +22,13 @@ export function DirectoryPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-extrabold text-ink-950 dark:text-white">Emergency Organisation Directory</h1>
           <div className="flex gap-2">
-            <select value={role} onChange={(e) => setRole(e.target.value)} className="rounded-control border border-line px-2.5 py-1.5 text-xs bg-white">
+            <select aria-label="Filter by organisation role" value={role} onChange={(e) => setRole(e.target.value)} className="rounded-control border border-line px-2.5 py-1.5 text-xs bg-white">
               <option value="">All Organisation Roles</option>
               <option value="rescue_team">Rescue Teams</option>
               <option value="hospital">Hospitals</option>
               <option value="shelter">Shelters</option>
             </select>
-            <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-control border border-line px-2.5 py-1.5 text-xs bg-white">
+            <select aria-label="Filter by verification status" value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-control border border-line px-2.5 py-1.5 text-xs bg-white">
               <option value="approved">Approved</option>
               <option value="pending">Pending</option>
               <option value="rejected">Rejected</option>

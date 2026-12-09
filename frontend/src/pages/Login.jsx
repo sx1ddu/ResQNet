@@ -68,7 +68,7 @@ export default function Login() {
           </div>
         </div>
 
-        <div className="pt-8 border-t border-ink-800 text-xs text-slate-500 font-mono flex items-center gap-2">
+        <div className="pt-8 border-t border-ink-800 text-xs text-slate-300 font-mono flex items-center gap-2">
           <IconShieldCheck width={16} height={16} className="text-teal-400" />
           <span>Access token maintained in memory. HttpOnly refresh session.</span>
         </div>

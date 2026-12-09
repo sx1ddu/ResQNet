@@ -8,7 +8,6 @@ import {
   IconHome,
   IconAlertOctagon,
   IconBuilding,
-  IconFileText,
   IconLogOut,
   IconMenu,
   IconX,

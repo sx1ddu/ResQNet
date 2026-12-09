@@ -8,7 +8,6 @@ import {
   IconActivity,
   IconRadio,
   IconShieldCheck,
-  IconUsers,
   IconBuilding,
   IconLogOut,
   IconMenu,

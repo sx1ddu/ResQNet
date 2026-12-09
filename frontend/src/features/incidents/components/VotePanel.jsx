@@ -8,6 +8,9 @@ export function VotePanel({ incident, commands }) {
 
   const myVote = incident?.myVote || null;
   const summary = incident?.crowdSummary || { confirmCount: 0, disputeCount: 0 };
+  // The server reports eligibility (role, verification, account age, voting window); distance is
+  // only checked when a GPS fix is attached.
+  const canVote = incident?.canVote !== false;
 
   const castVote = async (vote) => {
     setBusy(true);
@@ -44,6 +47,11 @@ export function VotePanel({ incident, commands }) {
           {summary.confirmCount} confirm · {summary.disputeCount} dispute
         </span>
       </div>
+      {!canVote && !myVote && (
+        <p className="text-xs text-slate-500">
+          Voting is not available for this incident or account (votes require an account older than 24 hours and an open incident reported within the last 24 hours).
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -54,7 +62,8 @@ export function VotePanel({ incident, commands }) {
         </button>
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || !canVote}
+          aria-pressed={myVote === 'confirm'}
           onClick={() => castVote('confirm')}
           className={`px-3 py-1.5 rounded-control text-xs font-semibold border ${
             myVote === 'confirm' ? 'bg-teal-700 text-white border-teal-700' : 'border-teal-300 text-teal-800'
@@ -64,7 +73,8 @@ export function VotePanel({ incident, commands }) {
         </button>
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || !canVote}
+          aria-pressed={myVote === 'dispute'}
           onClick={() => castVote('dispute')}
           className={`px-3 py-1.5 rounded-control text-xs font-semibold border ${
             myVote === 'dispute' ? 'bg-coral-700 text-white border-coral-700' : 'border-coral-300 text-coral-800'

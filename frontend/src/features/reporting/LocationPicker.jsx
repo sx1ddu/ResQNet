@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
+// Bundled with the map chunk instead of loading from a third-party CDN (works offline / behind strict networks).
+import 'leaflet/dist/leaflet.css';
 import { useGeolocation } from '../../shared/hooks/useGeolocation.js';
 
 const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';

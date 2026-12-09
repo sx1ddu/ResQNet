@@ -3,8 +3,6 @@ import { Link } from 'react-router-dom';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import Button from '../components/ui/Button.jsx';
 import {
-  IconArrowRight,
-  IconShieldCheck,
   IconAlertOctagon,
   IconActivity,
   IconBuilding,

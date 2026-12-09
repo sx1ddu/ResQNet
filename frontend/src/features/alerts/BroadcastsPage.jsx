@@ -54,6 +54,7 @@ export function BroadcastsPage() {
             maxLength={500}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
+            aria-label="Broadcast message"
             placeholder="Write a clear public safety notice…"
             className="w-full rounded-control border border-line p-2.5 text-sm"
           />
@@ -61,6 +62,7 @@ export function BroadcastsPage() {
             <select
               value={severity}
               onChange={(e) => setSeverity(e.target.value)}
+              aria-label="Broadcast severity"
               className="rounded-control border border-line px-3 py-1.5 text-xs bg-white"
             >
               <option value="info">Info</option>

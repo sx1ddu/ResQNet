@@ -23,7 +23,7 @@ export default {
         coral: {
           900: '#7C3028',
           800: '#A53C2F',
-          700: '#C94B3C',
+          700: '#B8402F', // darkened from #C94B3C for AA contrast (text and white-on-coral buttons)
           600: '#E06254',
           100: '#FCEBE8',
           50: '#FDF4F2',
@@ -53,7 +53,7 @@ export default {
           800: '#2A3B4C',
           700: '#415263',
           600: '#5D6B78',
-          500: '#788694',
+          500: '#64707E', // darkened from #788694 to meet WCAG AA 4.5:1 on paper/white
           400: '#98A4B0',
           300: '#BDC7D1',
           200: '#DCE2E7',
