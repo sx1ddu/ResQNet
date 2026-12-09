@@ -27,7 +27,12 @@ const facilitySchema = new Schema(
       validate: [
         { validator: Number.isInteger, message: 'capacityUsed must be an integer' },
         {
+          // Cross-field check only applies when validating a whole document (create/save).
+          // In update validators (findOneAndUpdate + runValidators) `this` is the Query or
+          // undefined, so `this.capacityTotal` is not the stored total; the occupancy service
+          // enforces the bound atomically for updates instead.
           validator(val) {
+            if (!this || !(this instanceof mongoose.Document)) return true;
             return val <= this.capacityTotal;
           },
           message: 'capacityUsed exceeds capacityTotal',

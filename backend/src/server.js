@@ -40,7 +40,13 @@ const { createAssistantService } = require('./application/assistant/assistantSer
 const { presentIncident } = require('./http/presenters/incidentPresenter');
 const { presentFacility } = require('./http/presenters/facilityPresenter');
 
-const REQUIRED_MIGRATIONS = [];
+// Production refuses to start until every migration in scripts/migrations has been applied
+// (`npm run migrate`). Production also runs with autoIndex=false, so without migration 011 the
+// unique indexes that back idempotency, one-vote-per-user and email uniqueness would be missing.
+function requiredMigrationIds() {
+  const { loadMigrations } = require('../scripts/migrate');
+  return loadMigrations().map((m) => m.id);
+}
 
 function createServices({ config, logger, models, io = null }) {
   const repo = createIncidentRepository(models);
@@ -148,8 +154,8 @@ async function startServer() {
 
   await connectDatabase(config, { logger });
 
-  if (config.NODE_ENV === 'production' && REQUIRED_MIGRATIONS.length > 0) {
-    await assertMigrations(REQUIRED_MIGRATIONS);
+  if (config.NODE_ENV === 'production') {
+    await assertMigrations(requiredMigrationIds());
   }
   await assertNoUnintendedDemoAdmins(config, models);
 
@@ -166,6 +172,8 @@ async function startServer() {
   logger.info({ port: config.PORT, env: config.NODE_ENV }, '[server] ResQNet API listening');
 
   if (config.AI_PROVIDER === 'gemini') {
+    // startSweep also runs one sweep shortly after boot, so incidents left 'pending' by a restart
+    // (the in-memory queue is lost) are recovered without waiting for the first 10-minute tick.
     services.aiEnrichmentService.startSweep();
   }
 
@@ -206,7 +214,7 @@ async function startServer() {
 
 if (require.main === module) {
   startServer().catch((err) => {
-    console.error('[server] Fatal startup error:', err.message);
+    console.error(`[server] Fatal startup error: ${err.message}`);
     process.exit(1);
   });
 }

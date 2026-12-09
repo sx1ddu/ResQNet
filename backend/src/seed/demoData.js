@@ -1,3 +1,5 @@
+// All people, organisations and phone numbers below are fictional demo data. Place names are used
+// only to make the demo map realistic; no real emergency service is represented.
 const { derive } = require('../domain/incident/derive');
 const { wilsonLowerBound } = require('../domain/incident/trustPolicy');
 const { isOrgRole } = require('../domain/identity/roles');
@@ -87,12 +89,12 @@ async function buildDemoData({ now = new Date(), userIds = IDS.users } = {}) {
   });
 
   const users = [
-    { _id: userIds.citizen, email: DEMO_EMAILS[0], name: 'Aarav Sharma', role: 'citizen', phone: '+91 98200 00001' },
-    { _id: userIds.eoc, email: DEMO_EMAILS[1], name: 'Mumbai EOC Duty Officer', role: 'eoc', organizationName: 'Mumbai Disaster Management Cell', phone: '+91 22 2262 0101' },
-    { _id: userIds.rescue, email: DEMO_EMAILS[2], name: 'NDRF Team 4', role: 'rescue_team', organizationName: 'National Disaster Response Force — Mumbai Unit', phone: '+91 98200 00099', baseLocation: { type: 'Point', coordinates: [72.85, 19.04] }, verification: approvedVer('rescue-organization.png') },
-    { _id: userIds.hospital, email: DEMO_EMAILS[3], name: 'Sion Hospital Duty Administrator', role: 'hospital', organizationName: 'Lokmanya Tilak Municipal General Hospital', phone: '+91 22 2407 6381', baseLocation: { type: 'Point', coordinates: [72.8619, 19.0448] }, verification: approvedVer('hospital-registration.png') },
-    { _id: userIds.shelter, email: DEMO_EMAILS[4], name: 'BKC Relief Camp Coordinator', role: 'shelter', organizationName: 'Bandra Kurla Community Relief Centre', phone: '+91 98200 00022', baseLocation: { type: 'Point', coordinates: [72.8656, 19.0669] }, verification: approvedVer('shelter-registration.png') },
-    { _id: userIds.volunteer, email: DEMO_EMAILS[5], name: 'Mira Deshpande', role: 'volunteer', organizationName: 'Mumbai Community Response Network', phone: '+91 98200 00033', verification: pendingVer('volunteer-id.png') },
+    { _id: userIds.citizen, email: DEMO_EMAILS[0], name: 'Aarav Sharma', role: 'citizen', phone: '+91 00000 00001' },
+    { _id: userIds.eoc, email: DEMO_EMAILS[1], name: 'Demo EOC Duty Officer', role: 'eoc', organizationName: 'Demo City Emergency Operations Centre', phone: '+91 00000 00002' },
+    { _id: userIds.rescue, email: DEMO_EMAILS[2], name: 'Demo Rescue Team 4', role: 'rescue_team', organizationName: 'Demo Urban Search and Rescue Unit', phone: '+91 00000 00003', baseLocation: { type: 'Point', coordinates: [72.85, 19.04] }, verification: approvedVer('rescue-organization.png') },
+    { _id: userIds.hospital, email: DEMO_EMAILS[3], name: 'Demo Hospital Duty Administrator', role: 'hospital', organizationName: 'Sion Demo General Hospital', phone: '+91 00000 00004', baseLocation: { type: 'Point', coordinates: [72.8619, 19.0448] }, verification: approvedVer('hospital-registration.png') },
+    { _id: userIds.shelter, email: DEMO_EMAILS[4], name: 'BKC Relief Camp Coordinator', role: 'shelter', organizationName: 'Bandra Kurla Community Relief Centre', phone: '+91 00000 00005', baseLocation: { type: 'Point', coordinates: [72.8656, 19.0669] }, verification: approvedVer('shelter-registration.png') },
+    { _id: userIds.volunteer, email: DEMO_EMAILS[5], name: 'Mira Deshpande', role: 'volunteer', organizationName: 'Mumbai Community Response Network', phone: '+91 00000 00006', verification: pendingVer('volunteer-id.png') },
   ].map((u) => ({
     ...u,
     accountStatus: 'active',
@@ -102,12 +104,12 @@ async function buildDemoData({ now = new Date(), userIds = IDS.users } = {}) {
   }));
 
   const facilities = [
-    { _id: IDS.facilities.sionShelter, type: 'shelter', name: 'BKC Community Relief Centre', location: { type: 'Point', coordinates: [72.8656, 19.0669], address: 'Bandra Kurla Complex, Mumbai' }, capacityTotal: 200, capacityUsed: 146, contactPhone: '+91 98200 00022', managedBy: userIds.shelter, status: 'operational', statusMode: 'auto', revision: 0 },
-    { _id: IDS.facilities.dadarShelter, type: 'shelter', name: 'Dadar Municipal School Relief Shelter', location: { type: 'Point', coordinates: [72.8437, 19.0176], address: 'Gokhale Road, Dadar West, Mumbai' }, capacityTotal: 120, capacityUsed: 120, contactPhone: '+91 22 2422 1800', status: 'full', statusMode: 'auto', revision: 0 },
-    { _id: IDS.facilities.kurlaShelter, type: 'shelter', name: 'Kurla East Transit Shelter', location: { type: 'Point', coordinates: [72.8792, 19.0651], address: 'LBS Marg, Kurla East, Mumbai' }, capacityTotal: 90, capacityUsed: 34, contactPhone: '+91 22 2650 4400', status: 'operational', statusMode: 'auto', revision: 0 },
-    { _id: IDS.facilities.sionHospital, type: 'hospital', name: 'Lokmanya Tilak Municipal General Hospital', location: { type: 'Point', coordinates: [72.8619, 19.0448], address: 'Sion, Mumbai' }, capacityTotal: 80, capacityUsed: 61, resources: ['ICU', 'ambulance', 'oxygen', 'emergency department', 'trauma care'], contactPhone: '+91 22 2407 6381', managedBy: userIds.hospital, status: 'operational', statusMode: 'auto', revision: 0 },
-    { _id: IDS.facilities.kemHospital, type: 'hospital', name: 'King Edward Memorial Hospital', location: { type: 'Point', coordinates: [72.8417, 19.0006], address: 'Acharya Donde Marg, Parel, Mumbai' }, capacityTotal: 100, capacityUsed: 88, resources: ['ICU', 'oxygen', 'blood bank', 'burn unit'], contactPhone: '+91 22 2410 7000', status: 'operational', statusMode: 'auto', revision: 0 },
-    { _id: IDS.facilities.bkcHospital, type: 'hospital', name: 'Bandra Urban Emergency Clinic', location: { type: 'Point', coordinates: [72.8354, 19.0596], address: 'Bandra West, Mumbai' }, capacityTotal: 40, capacityUsed: 40, resources: ['first aid', 'ambulance', 'oxygen'], contactPhone: '+91 22 2642 2200', status: 'full', statusMode: 'auto', revision: 0 },
+    { _id: IDS.facilities.sionShelter, type: 'shelter', name: 'BKC Community Relief Centre', location: { type: 'Point', coordinates: [72.8656, 19.0669], address: 'Bandra Kurla Complex, Mumbai' }, capacityTotal: 200, capacityUsed: 146, contactPhone: '+91 00000 00007', managedBy: userIds.shelter, status: 'operational', statusMode: 'auto', revision: 0 },
+    { _id: IDS.facilities.dadarShelter, type: 'shelter', name: 'Dadar Demo School Relief Shelter', location: { type: 'Point', coordinates: [72.8437, 19.0176], address: 'Gokhale Road, Dadar West, Mumbai' }, capacityTotal: 120, capacityUsed: 120, contactPhone: '+91 00000 00008', status: 'full', statusMode: 'auto', revision: 0 },
+    { _id: IDS.facilities.kurlaShelter, type: 'shelter', name: 'Kurla East Transit Shelter', location: { type: 'Point', coordinates: [72.8792, 19.0651], address: 'LBS Marg, Kurla East, Mumbai' }, capacityTotal: 90, capacityUsed: 34, contactPhone: '+91 00000 00009', status: 'operational', statusMode: 'auto', revision: 0 },
+    { _id: IDS.facilities.sionHospital, type: 'hospital', name: 'Sion Demo General Hospital', location: { type: 'Point', coordinates: [72.8619, 19.0448], address: 'Sion, Mumbai' }, capacityTotal: 80, capacityUsed: 61, resources: ['ICU', 'ambulance', 'oxygen', 'emergency department', 'trauma care'], contactPhone: '+91 00000 00010', managedBy: userIds.hospital, status: 'operational', statusMode: 'auto', revision: 0 },
+    { _id: IDS.facilities.kemHospital, type: 'hospital', name: 'Parel Demo Trauma Centre', location: { type: 'Point', coordinates: [72.8417, 19.0006], address: 'Acharya Donde Marg, Parel, Mumbai' }, capacityTotal: 100, capacityUsed: 88, resources: ['ICU', 'oxygen', 'blood bank', 'burn unit'], contactPhone: '+91 00000 00011', status: 'operational', statusMode: 'auto', revision: 0 },
+    { _id: IDS.facilities.bkcHospital, type: 'hospital', name: 'Bandra Urban Emergency Clinic', location: { type: 'Point', coordinates: [72.8354, 19.0596], address: 'Bandra West, Mumbai' }, capacityTotal: 40, capacityUsed: 40, resources: ['first aid', 'ambulance', 'oxygen'], contactPhone: '+91 00000 00012', status: 'full', statusMode: 'auto', revision: 0 },
   ].map((facility) => ({ ...facility, isDemoData: true }));
 
   const incidentFixtures = [
@@ -247,7 +249,7 @@ async function buildDemoData({ now = new Date(), userIds = IDS.users } = {}) {
   const alerts = [
     { _id: IDS.alerts.flood, message: 'FLASH FLOOD WATCH: Avoid low-lying roads around Hindmata, Dadar and Sion. Move to higher floors and follow instructions from local responders.', severity: 'critical', active: true },
     { _id: IDS.alerts.evacuation, message: 'Relief shelter open at the BKC Community Relief Centre. Bring essential medicines and identification; assistance is available at the entrance.', severity: 'warning', active: true },
-    { _id: IDS.alerts.hospital, message: 'Sion Hospital emergency department is operational. KEM Hospital is receiving trauma cases; call emergency services before travelling.', severity: 'info', active: true },
+    { _id: IDS.alerts.hospital, message: 'Sion Demo General Hospital emergency department is operational. Parel Demo Trauma Centre is receiving trauma cases; call emergency services before travelling.', severity: 'info', active: true },
   ].map((alert) => ({ ...alert, issuedBy: userIds.eoc, isDemoData: true }));
 
   return { users, facilities, incidents, votes, alerts };

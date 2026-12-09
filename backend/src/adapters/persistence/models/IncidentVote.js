@@ -12,7 +12,9 @@ const incidentVoteSchema = new Schema(
     claimedDistanceMeters: { type: Number, min: 0, default: null },
     voterRoleAtVote: { type: String, required: true },
   },
-  { timestamps: true }
+  // Explicit name: migration 003 and the documentation use 'incident_votes'; without it Mongoose
+  // pluralised the model to 'incidentvotes', so migrated legacy votes were invisible to the app.
+  { timestamps: true, collection: 'incident_votes' }
 );
 
 incidentVoteSchema.index({ incident: 1, voter: 1 }, { unique: true });

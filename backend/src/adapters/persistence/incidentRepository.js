@@ -1,23 +1,46 @@
+const mongoose = require('mongoose');
 const { OPEN_STATUSES } = require('../../domain/incident/incident.constants');
 const { isDatabaseConnected } = require('../../config/database');
 const { DatabaseUnavailableError } = require('../../shared/errors');
 
-function encodeCursor(doc) {
+// Keyset cursor. It records every sort key of the list (createdAt, _id and, for the
+// claimable scope, escalated) so that the next page continues exactly after the last item.
+function encodeCursor(doc, { withEscalated = false } = {}) {
   if (!doc || !doc.createdAt || !doc._id) return null;
-  return Buffer.from(JSON.stringify({ t: new Date(doc.createdAt).toISOString(), id: String(doc._id) })).toString('base64url');
+  const payload = { t: new Date(doc.createdAt).toISOString(), id: String(doc._id) };
+  if (withEscalated) payload.e = Boolean(doc.escalated);
+  return Buffer.from(JSON.stringify(payload)).toString('base64url');
 }
 
 function decodeCursor(cursor) {
   if (!cursor) return null;
   try {
     const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    if (!parsed?.t || !parsed?.id) return null;
+    if (!parsed?.t || !parsed?.id || !/^[0-9a-fA-F]{24}$/.test(String(parsed.id))) return null;
     const d = new Date(parsed.t);
     if (Number.isNaN(d.getTime())) return null;
-    return { t: d, id: parsed.id };
+    const out = { t: d, id: String(parsed.id) };
+    if (typeof parsed.e === 'boolean') out.e = parsed.e;
+    return out;
   } catch {
     return null;
   }
+}
+
+function cursorCondition(decoded, { withEscalated = false } = {}) {
+  const afterTime = [
+    { createdAt: { $lt: decoded.t } },
+    { createdAt: decoded.t, _id: { $lt: new mongoose.Types.ObjectId(decoded.id) } },
+  ];
+  if (!withEscalated || typeof decoded.e !== 'boolean') {
+    return { $or: afterTime };
+  }
+  // Sort is escalated DESC (true first), then createdAt DESC, _id DESC.
+  const sameGroup = afterTime.map((c) => ({ escalated: decoded.e, ...c }));
+  if (decoded.e) {
+    return { $or: [...sameGroup, { escalated: { $ne: true } }] };
+  }
+  return { $or: sameGroup.map((c) => ({ ...c, escalated: { $ne: true } })) };
 }
 
 function buildScopeFilter(scope, actor, filters = {}) {
@@ -30,13 +53,22 @@ function buildScopeFilter(scope, actor, filters = {}) {
       query.status = { $in: [...OPEN_STATUSES] };
       query.duplicateOf = null;
       if (filters.bbox) {
+        // GeoJSON polygon so the 2dsphere index (I1) is used ($box only works with legacy 2d indexes).
         const [minLng, minLat, maxLng, maxLat] = filters.bbox;
         query.location = {
           $geoWithin: {
-            $box: [
-              [minLng, minLat],
-              [maxLng, maxLat],
-            ],
+            $geometry: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [minLng, minLat],
+                  [maxLng, minLat],
+                  [maxLng, maxLat],
+                  [minLng, maxLat],
+                  [minLng, minLat],
+                ],
+              ],
+            },
           },
         };
       }
@@ -64,15 +96,23 @@ function buildScopeFilter(scope, actor, filters = {}) {
       break;
   }
 
-  if (filters.status) query.status = filters.status;
-  if (filters.statuses) query.status = { $in: filters.statuses };
+  // A caller-supplied status filter may only NARROW a scope's own status constraint
+  // (e.g. scope=nearby is limited to open incidents). Previously it replaced it, so
+  // `scope=nearby&status=rejected` listed closed incidents to citizens.
+  const requested = filters.statuses || (filters.status ? [filters.status] : null);
+  if (requested) {
+    const scopeAllowed = query.status?.$in || null;
+    const allowed = scopeAllowed ? requested.filter((st) => scopeAllowed.includes(st)) : requested;
+    query.status = { $in: allowed };
+  }
   if (filters.severity) query.severity = filters.severity;
   if (filters.category) query.category = filters.category;
   if (filters.type) query.type = filters.type;
   if (filters.trustState) query['verification.trustState'] = filters.trustState;
   if (filters.trustStates) query['verification.trustState'] = { $in: filters.trustStates };
   if (filters.escalated === true) query.escalated = true;
-  if (filters.unassigned === true) query.assignedTeam = null;
+  // Never let a filter replace a scope's ownership constraint (scope=assigned is the caller's own team).
+  if (filters.unassigned === true && scope !== 'assigned') query.assignedTeam = null;
 
   return query;
 }
@@ -106,7 +146,7 @@ function createIncidentRepository(models) {
 
     async conditionalUpdate(id, filter, update) {
       const updated = await Incident.findOneAndUpdate({ _id: id, ...filter }, update, {
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
       })
         .populate('assignedTeam', 'name organizationName role')
@@ -129,21 +169,16 @@ function createIncidentRepository(models) {
 
     async listByScope(scope, actor, filters = {}, { cursor = null, limit = 25 } = {}) {
       const query = buildScopeFilter(scope, actor, filters);
+      const withEscalated = scope === 'claimable';
       const decoded = decodeCursor(cursor);
       if (decoded) {
         query.$and = query.$and || [];
-        query.$and.push({
-          $or: [
-            { createdAt: { $lt: decoded.t } },
-            { createdAt: decoded.t, _id: { $lt: decoded.id } },
-          ],
-        });
+        query.$and.push(cursorCondition(decoded, { withEscalated }));
       }
 
-      const sort =
-        scope === 'claimable'
-          ? { escalated: -1, createdAt: -1, _id: -1 }
-          : { createdAt: -1, _id: -1 };
+      const sort = withEscalated
+        ? { escalated: -1, createdAt: -1, _id: -1 }
+        : { createdAt: -1, _id: -1 };
 
       const items = await Incident.find(query)
         .sort(sort)
@@ -154,7 +189,7 @@ function createIncidentRepository(models) {
 
       const hasMore = items.length > limit;
       const slice = hasMore ? items.slice(0, limit) : items;
-      const nextCursor = hasMore && slice.length > 0 ? encodeCursor(slice[slice.length - 1]) : null;
+      const nextCursor = hasMore && slice.length > 0 ? encodeCursor(slice[slice.length - 1], { withEscalated }) : null;
 
       return { items: slice, nextCursor, hasMore };
     },
@@ -253,4 +288,4 @@ function createIncidentRepository(models) {
   };
 }
 
-module.exports = { createIncidentRepository, buildScopeFilter, encodeCursor, decodeCursor };
+module.exports = { createIncidentRepository, buildScopeFilter, encodeCursor, decodeCursor, cursorCondition };

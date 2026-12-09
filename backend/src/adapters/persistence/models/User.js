@@ -48,6 +48,10 @@ const userSchema = new Schema(
       history: { type: [verificationHistorySchema], default: [] },
     },
     isDemoData: { type: Boolean, default: false },
+    // Per-team serialisation counter for self-claims. Each claim transaction increments it first,
+    // so two concurrent claims by the same team conflict and are retried one after the other
+    // (keeps the MAX_ACTIVE_ASSIGNMENTS check race-free).
+    claimSeq: { type: Number, default: 0, select: false },
     // Deprecated compatibility fields (select: false)
     verificationDocument: { type: Mixed, select: false },
     refreshTokenHash: { type: String, select: false },

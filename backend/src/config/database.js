@@ -37,11 +37,14 @@ async function connectDatabase(config, { logger = console, maxRetries } = {}) {
   }
 
   if (!config.MONGO_URI) {
-    logger.warn?.('[db] MONGO_URI is not set. Database-backed routes will return 503 until connected.');
-    return false;
+    // Fail fast instead of starting an API that can only ever answer 503.
+    throw new Error(
+      'MONGO_URI is not set. Copy backend/.env.example to backend/.env and set MONGO_URI to a running ' +
+        'MongoDB instance (for example mongodb://127.0.0.1:27017/resqnet or a MongoDB Atlas connection string).'
+    );
   }
 
-  const attempts = maxRetries ?? (config.NODE_ENV === 'production' ? 5 : 1);
+  const attempts = maxRetries ?? (config.NODE_ENV === 'production' ? 5 : 3);
   let delayMs = 1000;
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -60,8 +63,14 @@ async function connectDatabase(config, { logger = console, maxRetries } = {}) {
       if (attempt < attempts) {
         await new Promise((r) => setTimeout(r, delayMs));
         delayMs = Math.min(delayMs * 2, 16000);
-      } else if (config.NODE_ENV === 'production') {
-        throw err;
+      } else {
+        const hint = new Error(
+          `Could not connect to MongoDB after ${attempts} attempt(s): ${err.message}. ` +
+            'Check that MongoDB is running and that MONGO_URI in backend/.env is correct ' +
+            '(a local server needs e.g. `mongod --dbpath <dir>`, Atlas needs your IP on the access list).'
+        );
+        hint.cause = err;
+        throw hint;
       }
     }
   }

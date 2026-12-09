@@ -73,6 +73,9 @@ const incidentSchema = new Schema(
     },
     status: { type: String, enum: STATUSES, default: 'reported', required: true },
     revision: { type: Number, default: 0, min: 0, required: true },
+    // Write-lock counter touched on the merge *target* inside the merge transaction, so two
+    // crossed merges (A->B and B->A) conflict instead of both committing. Not part of any view.
+    mergeSeq: { type: Number, default: 0, select: false },
     location: {
       type: { type: String, enum: ['Point'], required: true, default: 'Point' },
       coordinates: { type: [Number], required: true },
