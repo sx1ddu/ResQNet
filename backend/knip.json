@@ -1,5 +1,6 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["src/server.js", "src/seed/demoSeed.js", "scripts/migrate.js", "scripts/admin.js"],
-  "project": ["src/**/*.js", "scripts/**/*.js"]
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["scripts/migrations/*.js"],
+  "project": ["src/**/*.js", "scripts/**/*.js"],
+  "ignoreDependencies": ["mongodb-memory-server"]
 }

@@ -28,6 +28,9 @@ services:
       - "8080:8080"
     read_only: true
     tmpfs:
+      # nginx-unprivileged writes its pid and proxy/client temp directories under /tmp;
+      # without this the read-only container exits with "mkdir() /tmp/proxy_temp failed".
+      - /tmp
       - /var/cache/nginx
       - /var/run
     cap_drop:

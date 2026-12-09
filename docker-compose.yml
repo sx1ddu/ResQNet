@@ -1,3 +1,7 @@
+# Local development stack: MongoDB (single-node replica set) + API + Vite dev server.
+# All ports are bound to 127.0.0.1. MongoDB runs WITHOUT authentication here because a
+# replica set with authentication needs a shared keyFile; this file is for local development
+# only and must never be exposed or reused for production (see docker-compose.prod.yml).
 services:
   mongo:
     image: mongo:7
@@ -6,16 +10,22 @@ services:
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "127.0.0.1:27017:27017"
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-resqnet}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASS:-dev-only-change-me}
     volumes:
       - mongo_data:/data/db
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      # Initiates the single-node replica set on first start (needed for transactions), then reports health.
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "--eval",
+          "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok }",
+        ]
       interval: 10s
-      timeout: 5s
-      retries: 5
+      timeout: 10s
+      start_period: 20s
+      retries: 10
 
   backend:
     build: ./backend
@@ -30,6 +40,7 @@ services:
       NODE_ENV: development
       CORS_ORIGINS: http://localhost:5173
       PORT: 5000
+      MONGO_URI: mongodb://mongo:27017/resqnet?replicaSet=rs0
     ports:
       - "127.0.0.1:5000:5000"
     healthcheck:
