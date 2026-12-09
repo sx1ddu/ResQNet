@@ -43,6 +43,7 @@ describe('Role-Aware Presenters (UT-PRES-*)', () => {
       'status',
       'type',
       'updatedAt',
+      'view',
     ]);
     expect(pub.approxLocation).toEqual({ lng: 72.834, lat: 19.002 });
     expect(pub.title).toBeUndefined();

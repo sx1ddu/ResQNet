@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
-const mongoose = require('mongoose');
 const { startTestDb, stopTestDb, clearTestDb, syncAllIndexes } = require('../helpers/db');
 const { createTestApp } = require('../helpers/app');
 const { createAndLoginUser } = require('../helpers/auth');

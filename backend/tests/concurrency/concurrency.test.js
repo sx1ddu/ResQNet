@@ -67,7 +67,9 @@ describe('Concurrency Suite (CT-01..CT-09)', () => {
       .post('/api/v1/incidents')
       .set('Authorization', `Bearer ${citizen.accessToken}`)
       .set('Idempotency-Key', newIdempotencyKey())
-      .send(buildIncidentPayload());
+      // Reporter GPS at the scene (proximity signal 1). Without it the approved trust formula
+      // gives 58 (< 60) even with 5 confirmations, so the scenario must state it explicitly.
+      .send(buildIncidentPayload({ reporterLocation: { lng: 72.834, lat: 19.0016, accuracyMeters: 10 } }));
     const incId = created.body.data.id;
 
     const voter1 = await createAndLoginUser(ctx.app, ctx.models.User, { role: 'citizen' });
