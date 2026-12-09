@@ -1,5 +1,3 @@
-# ResQNet API v1 - OpenAPI 3.1 specification (design artifact).
-# Generated from the endpoint specification shared with API_Endpoint_Catalogue.md; edit both together.
 openapi: 3.1.0
 info:
   title: ResQNet API
@@ -493,8 +491,7 @@ paths:
       description: '**Permission:** incident.create (any active account)
 
 
-        **Business rules:** Single insert; rules classification; severity policy (SOS ≥ high, AI never lowers); duplicate suggestion (advisory); per-user rate limit 5/10 min (SOS exempt), 20/day; async
-        AI enrichment.
+        **Business rules:** Single insert; rules classification; severity policy (SOS ≥ high, AI never lowers); duplicate suggestion (advisory); per-user rate limit 5/10 min (SOS exempt), 20/day; async AI enrichment.
 
 
         **Idempotency:** Required Idempotency-Key; replay returns 200 with the original incident and Idempotent-Replayed: true
@@ -2759,6 +2756,23 @@ components:
                 format: date-time
             additionalProperties: false
           - type: 'null'
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+              note:
+                type: string
+              by:
+                anyOf:
+                - type: string
+                - type: 'null'
+              at:
+                type: string
+                format: date-time
+            additionalProperties: true
       additionalProperties: false
       required:
       - status
@@ -2804,6 +2818,19 @@ components:
           type: array
           items:
             type: string
+        baseLocation:
+          anyOf:
+          - type: object
+            properties:
+              lng:
+                type: number
+              lat:
+                type: number
+            additionalProperties: false
+          - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
       additionalProperties: false
       required:
       - id
@@ -3017,26 +3044,15 @@ components:
       description: 'Strict: unknown keys (e.g. severity, status, verification) are rejected with 400 VALIDATION_FAILED.'
     AllowedAction:
       type: object
+      description: Command the caller may perform now. `action` is `transition:<status>`, `claim`, `assign`, `unassign`, `merge`, `unmerge`, `authorityConfirm`, `authorityReject`, `overrideSeverity`, `overrideCategory` or `dismissDuplicate`.
       properties:
-        action:
+        action: &id001
           type: string
-          enum:
-          - transition
-          - claim
-          - assign
-          - reassign
-          - unassign
-          - vote
-          - authority_confirm
-          - authority_reject
-          - override_severity
-          - override_category
-          - merge
-          - unmerge
-          - dismiss_duplicate
+        command: *id001
         to:
           anyOf:
-          - type: string
+          - &id003
+            type: string
             enum:
             - reported
             - acknowledged
@@ -3046,59 +3062,45 @@ components:
             - merged
             - rejected
           - type: 'null'
-        requiresReason:
+        decision:
+          type: string
+          enum:
+          - confirmed
+          - rejected
+        requiresReason: &id002
           type: boolean
-        requiresResolution:
-          type: boolean
+        requiresResolution: *id002
       additionalProperties: false
       required:
       - action
+      - command
       - requiresReason
-      - requiresResolution
     TimelineEntryView:
       type: object
       properties:
-        eventType:
-          type: string
+        eventType: *id001
         fromStatus:
           anyOf:
-          - type: string
-            enum:
-            - reported
-            - acknowledged
-            - dispatched
-            - in_progress
-            - resolved
-            - merged
-            - rejected
+          - *id003
           - type: 'null'
         toStatus:
           anyOf:
-          - type: string
-            enum:
-            - reported
-            - acknowledged
-            - dispatched
-            - in_progress
-            - resolved
-            - merged
-            - rejected
+          - *id003
           - type: 'null'
-        actorRole:
-          type: string
-        actorName:
+        actor:
           anyOf:
-          - type: string
-            description: EOC view only
+          - &id004
+            type: string
+            pattern: ^[0-9a-f]{24}$
+            description: MongoDB ObjectId as hex string
           - type: 'null'
+        actorRole: *id001
         reason:
           anyOf:
-          - type: string
+          - *id001
           - type: 'null'
-        data:
-          type: object
-          additionalProperties: true
-        at:
+        data: {}
+        at: &id005
           type: string
           format: date-time
       additionalProperties: false
@@ -3111,13 +3113,9 @@ components:
         view:
           type: string
           const: public
-        id:
-          type: string
-          pattern: ^[0-9a-f]{24}$
-          description: MongoDB ObjectId as hex string
-        type:
-          type: string
-        category:
+        id: *id004
+        type: *id001
+        category: &id006
           type: string
           enum:
           - flood
@@ -3126,368 +3124,279 @@ components:
           - medical
           - structural
           - other
-        severity:
+        severity: &id007
           type: string
           enum:
           - low
           - medium
           - high
           - critical
-        status:
-          type: string
-          enum:
-          - reported
-          - acknowledged
-          - dispatched
-          - in_progress
-          - resolved
-          - merged
-          - rejected
-        revision:
+        status: *id003
+        revision: &id008
           type: integer
           minimum: 0
+        createdAt: *id005
+        updatedAt: *id005
         approxLocation:
-          $ref: '#/components/schemas/Coordinates'
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
+          type: object
+          description: Coordinates rounded to 3 decimals (~110 m)
+          properties:
+            lng:
+              anyOf:
+              - type: number
+              - type: 'null'
+            lat:
+              anyOf:
+              - type: number
+              - type: 'null'
+          additionalProperties: false
+        myVote: &id011
+          anyOf:
+          - type: string
+            enum:
+            - confirm
+            - dispute
+          - type: 'null'
+          description: Caller's own crowd vote (detail endpoint only)
+        canVote: &id012
+          type: boolean
+          description: Whether the caller may vote now, ignoring distance (detail endpoint only)
+        crowdSummary: &id009
+          type: object
+          properties:
+            confirmCount:
+              type: integer
+            disputeCount:
+              type: integer
+          additionalProperties: false
       additionalProperties: false
       required:
       - view
       - id
+      - type
       - category
       - severity
       - status
+      - revision
       - approxLocation
-      - createdAt
-      description: No title, description, reporter, address, notes, or votes. Location rounded to 3 decimals (~110 m).
     IncidentOwner:
       type: object
       properties:
         view:
           type: string
           const: owner
-        id:
-          type: string
-          pattern: ^[0-9a-f]{24}$
-          description: MongoDB ObjectId as hex string
-        type:
-          type: string
-        title:
-          type: string
-        description:
-          type: string
-        category:
-          type: string
-          enum:
-          - flood
-          - fire
-          - earthquake
-          - medical
-          - structural
-          - other
-        severity:
-          type: string
-          enum:
-          - low
-          - medium
-          - high
-          - critical
+        id: *id004
+        type: *id001
+        category: *id006
+        severity: *id007
+        status: *id003
+        revision: *id008
+        createdAt: *id005
+        updatedAt: *id005
+        title: *id001
+        description: *id001
         reportedSeverity:
           anyOf:
-          - type: string
-            enum:
-            - low
-            - medium
-            - high
-            - critical
+          - *id007
           - type: 'null'
-        status:
-          type: string
-          enum:
-          - reported
-          - acknowledged
-          - dispatched
-          - in_progress
-          - resolved
-          - merged
-          - rejected
-        revision:
-          type: integer
-          minimum: 0
-        location:
+        location: &id010
           type: object
           properties:
             lng:
               type: number
             lat:
               type: number
-            address:
-              anyOf:
-              - type: string
-              - type: 'null'
-            source:
-              type: string
+            address: *id001
           additionalProperties: false
         assignedTeamName:
           anyOf:
-          - type: string
+          - *id001
           - type: 'null'
+        trustState: *id001
+        crowdSummary: *id009
+        authorityStatus: *id001
         duplicateOf:
           anyOf:
-          - type: string
-            pattern: ^[0-9a-f]{24}$
-            description: MongoDB ObjectId as hex string
+          - *id004
           - type: 'null'
-        trustState:
-          type: string
-          enum:
-          - unverified
-          - suspicious
-          - verified
-          - highly_trusted
-        crowd:
-          type: object
-          properties:
-            confirmCount:
-              type: number
-            disputeCount:
-              type: number
-          additionalProperties: false
-        authorityStatus:
-          type: string
         resolutionCode:
           anyOf:
-          - type: string
+          - *id001
           - type: 'null'
         timeline:
           type: array
           items:
-            $ref: '#/components/schemas/TimelineEntryView'
+            type: object
+            properties:
+              eventType: *id001
+              fromStatus:
+                anyOf:
+                - *id003
+                - type: 'null'
+              toStatus:
+                anyOf:
+                - *id003
+                - type: 'null'
+              at: *id005
+            additionalProperties: false
         attachments:
           type: array
           items:
-            type: object
-            properties:
-              fileId:
-                type: string
-                pattern: ^[0-9a-f]{24}$
-                description: MongoDB ObjectId as hex string
-              mimeType:
-                type: string
-            additionalProperties: false
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
+            $ref: '#/components/schemas/Attachment'
       additionalProperties: false
       required:
       - view
       - id
-      - title
-      - description
+      - type
+      - category
       - severity
       - status
       - revision
-      - location
-      - createdAt
+      - title
+      - description
     IncidentResponder:
       type: object
       properties:
         view:
           type: string
           const: responder
-        id:
-          type: string
-          pattern: ^[0-9a-f]{24}$
-          description: MongoDB ObjectId as hex string
-        type:
-          type: string
-        title:
-          type: string
-        description:
-          type: string
-        category:
-          type: string
-          enum:
-          - flood
-          - fire
-          - earthquake
-          - medical
-          - structural
-          - other
-        severity:
-          type: string
-          enum:
-          - low
-          - medium
-          - high
-          - critical
-        status:
-          type: string
-          enum:
-          - reported
-          - acknowledged
-          - dispatched
-          - in_progress
-          - resolved
-          - merged
-          - rejected
-        revision:
-          type: integer
-          minimum: 0
-        location:
-          type: object
-          properties:
-            lng:
-              type: number
-            lat:
-              type: number
-            address:
-              anyOf:
-              - type: string
-              - type: 'null'
-          additionalProperties: false
-        escalated:
-          type: boolean
-        trustState:
-          type: string
-          enum:
-          - unverified
-          - suspicious
-          - verified
-          - highly_trusted
-        trustScore:
-          type: integer
-        reporterContact:
+        id: *id004
+        type: *id001
+        category: *id006
+        severity: *id007
+        status: *id003
+        revision: *id008
+        createdAt: *id005
+        updatedAt: *id005
+        title: *id001
+        description: *id001
+        location: *id010
+        categoryAssessment:
           anyOf:
           - type: object
             properties:
-              name:
-                type: string
-              phone:
+              reported:
                 anyOf:
-                - type: string
+                - *id006
+                - type: 'null'
+              suggested:
+                anyOf:
+                - *id006
+                - type: 'null'
+              override:
+                anyOf:
+                - *id006
                 - type: 'null'
             additionalProperties: false
-            description: Only when the caller is the assigned team
+          - type: 'null'
+        severityAssessment:
+          anyOf:
+          - type: object
+            properties:
+              reported:
+                anyOf:
+                - *id007
+                - type: 'null'
+              sosFloor:
+                anyOf:
+                - *id007
+                - type: 'null'
+              suggested:
+                anyOf:
+                - *id007
+                - type: 'null'
+              source: *id001
+            additionalProperties: false
           - type: 'null'
         assignment:
           anyOf:
           - type: object
             properties:
-              teamName:
-                type: string
-              method:
-                type: string
-              assignedAt:
-                type: string
-                format: date-time
+              method: *id001
+              assignedAt: *id005
             additionalProperties: false
           - type: 'null'
-        resourcePlan:
+        assignedTeamName:
+          anyOf:
+          - *id001
+          - type: 'null'
+        trustState: *id001
+        trustScore:
+          type: number
+        authorityStatus: *id001
+        escalated: *id002
+        aiAnalysis:
           type: object
           properties:
-            resources:
-              type: array
-              items:
-                type: object
-                properties:
-                  name:
-                    type: string
-                  qty:
-                    type: integer
-                additionalProperties: false
-            etaMinutes:
-              type: integer
+            status: *id001
+            summary: *id001
           additionalProperties: false
-        aiSummary:
+        resourcePlan:
           anyOf:
-          - type: string
+          - type: object
+            additionalProperties: true
           - type: 'null'
-        authorityStatus:
-          type: string
-        timeline:
-          type: array
-          items:
-            $ref: '#/components/schemas/TimelineEntryView'
         allowedActions:
           type: array
           items:
             $ref: '#/components/schemas/AllowedAction'
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
+        reporterContact:
+          anyOf:
+          - type: object
+            properties:
+              name: *id001
+              phone: *id001
+            additionalProperties: false
+          - type: 'null'
+          description: Assigned team only
+        duplicateOf:
+          anyOf:
+          - *id004
+          - type: 'null'
+        resolution:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attachment'
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineEntryView'
+        myVote: *id011
+        canVote: *id012
+        crowdSummary: *id009
       additionalProperties: false
       required:
       - view
       - id
-      - title
+      - type
+      - category
       - severity
       - status
       - revision
-      - location
+      - title
+      - description
       - allowedActions
-      - createdAt
     IncidentEoc:
       type: object
       properties:
         view:
           type: string
           const: eoc
-        id:
-          type: string
-          pattern: ^[0-9a-f]{24}$
-          description: MongoDB ObjectId as hex string
-        type:
-          type: string
-        title:
-          type: string
-        description:
-          type: string
-        category:
-          type: string
-          enum:
-          - flood
-          - fire
-          - earthquake
-          - medical
-          - structural
-          - other
-        severity:
-          type: string
-          enum:
-          - low
-          - medium
-          - high
-          - critical
-        status:
-          type: string
-          enum:
-          - reported
-          - acknowledged
-          - dispatched
-          - in_progress
-          - resolved
-          - merged
-          - rejected
-        revision:
-          type: integer
-          minimum: 0
-        categoryAssessment:
-          type: object
-          additionalProperties: true
-        severityAssessment:
-          type: object
-          additionalProperties: true
+        id: *id004
+        type: *id001
+        category: *id006
+        severity: *id007
+        status: *id003
+        revision: *id008
+        createdAt: *id005
+        updatedAt: *id005
+        title: *id001
+        description: *id001
         location:
           type: object
           properties:
@@ -3495,46 +3404,69 @@ components:
               type: number
             lat:
               type: number
-            address:
-              anyOf:
-              - type: string
-              - type: 'null'
-            source:
-              type: string
+            address: *id001
+            source: *id001
             accuracyMeters:
               anyOf:
               - type: number
               - type: 'null'
           additionalProperties: false
+        categoryAssessment:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        severityAssessment:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
         reporter:
           type: object
           properties:
-            id:
-              type: string
-              pattern: ^[0-9a-f]{24}$
-              description: MongoDB ObjectId as hex string
-            name:
-              type: string
-            phone:
-              anyOf:
-              - type: string
-              - type: 'null'
-            accountAgeDays:
-              type: integer
+            id: *id004
+            name: *id001
+            phone: *id001
+            role: *id001
           additionalProperties: false
         assignedTeam:
           anyOf:
           - type: object
             properties:
-              id:
-                type: string
-                pattern: ^[0-9a-f]{24}$
-                description: MongoDB ObjectId as hex string
+              id: *id004
               name:
-                type: string
+                anyOf:
+                - *id001
+                - type: 'null'
             additionalProperties: false
           - type: 'null'
         assignment:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        verification:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        crowdSummary:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        authorityVerification:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        escalated: *id002
+        aiAnalysis:
+          anyOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        resourcePlan:
           anyOf:
           - type: object
             additionalProperties: true
@@ -3546,30 +3478,10 @@ components:
           - type: 'null'
         duplicateOf:
           anyOf:
-          - type: string
-            pattern: ^[0-9a-f]{24}$
-            description: MongoDB ObjectId as hex string
+          - *id004
           - type: 'null'
         linkedReportCount:
           type: integer
-        crowdSummary:
-          type: object
-          additionalProperties: true
-        authorityVerification:
-          type: object
-          additionalProperties: true
-        verification:
-          type: object
-          additionalProperties: true
-          description: signals, trustScore, trustState (proximityMeters instead of raw reporter coordinates)
-        escalated:
-          type: boolean
-        aiAnalysis:
-          type: object
-          additionalProperties: true
-        resourcePlan:
-          type: object
-          additionalProperties: true
         resolution:
           anyOf:
           - type: object
@@ -3578,8 +3490,7 @@ components:
         attachments:
           type: array
           items:
-            type: object
-            additionalProperties: true
+            $ref: '#/components/schemas/Attachment'
         timeline:
           type: array
           items:
@@ -3588,25 +3499,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AllowedAction'
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
+        isDemoData: *id002
       additionalProperties: false
       required:
       - view
       - id
-      - title
-      - description
+      - type
+      - category
       - severity
       - status
       - revision
-      - reporter
-      - verification
+      - title
+      - description
       - allowedActions
-      - createdAt
     IncidentView:
       oneOf:
       - $ref: '#/components/schemas/IncidentPublic'
@@ -3976,46 +3881,40 @@ components:
         view:
           type: string
           const: public
-        id:
-          type: string
-          pattern: ^[0-9a-f]{24}$
-          description: MongoDB ObjectId as hex string
-        type:
+        id: *id004
+        type: &id013
           type: string
           enum:
           - shelter
           - hospital
-        name:
-          type: string
-        location:
+        name: *id001
+        location: &id014
           type: object
           properties:
             lng:
-              type: number
-            lat:
-              type: number
-            address:
               anyOf:
-              - type: string
+              - type: number
               - type: 'null'
+            lat:
+              anyOf:
+              - type: number
+              - type: 'null'
+            address: *id001
           additionalProperties: false
-        status:
+        status: &id015
           type: string
           enum:
           - operational
           - full
           - closed
-        occupancyPercent:
+        occupancyPercent: &id016
           type: integer
           minimum: 0
           maximum: 100
-        resources:
+        resources: &id017
           type: array
-          items:
-            type: string
-        updatedAt:
-          type: string
-          format: date-time
+          items: *id001
+        updatedAt: *id005
       additionalProperties: false
       required:
       - view
@@ -4033,32 +3932,14 @@ components:
           enum:
           - staff
           - eoc
-        id:
-          type: string
-          pattern: ^[0-9a-f]{24}$
-          description: MongoDB ObjectId as hex string
-        type:
-          type: string
-        name:
-          type: string
-        location:
-          type: object
-          properties:
-            lng:
-              type: number
-            lat:
-              type: number
-            address:
-              anyOf:
-              - type: string
-              - type: 'null'
-          additionalProperties: false
-        status:
-          type: string
-          enum:
-          - operational
-          - full
-          - closed
+        id: *id004
+        type: *id013
+        name: *id001
+        location: *id014
+        status: *id015
+        occupancyPercent: *id016
+        resources: *id017
+        updatedAt: *id005
         statusMode:
           type: string
           enum:
@@ -4068,26 +3949,19 @@ components:
           type: integer
         capacityUsed:
           type: integer
-        occupancyPercent:
-          type: integer
-        resources:
-          type: array
-          items:
-            type: string
-        contactPhone:
-          anyOf:
-          - type: string
-          - type: 'null'
-        managedByName:
-          anyOf:
-          - type: string
-          - type: 'null'
         revision:
           type: integer
           minimum: 0
-        updatedAt:
-          type: string
-          format: date-time
+        contactPhone: *id001
+        managedBy:
+          anyOf:
+          - type: object
+            properties:
+              id: *id004
+              name: *id001
+            additionalProperties: false
+          - type: 'null'
+          description: EOC view only
       additionalProperties: false
       required:
       - view
@@ -4358,12 +4232,18 @@ components:
           - type: 'null'
         active:
           type: boolean
-        issuedByName:
-          type: string
         dismissedAt:
           anyOf:
           - type: string
             format: date-time
+          - type: 'null'
+        issuedBy:
+          anyOf:
+          - *id004
+          - type: 'null'
+        dismissedBy:
+          anyOf:
+          - *id004
           - type: 'null'
       additionalProperties: false
       required:
@@ -4500,6 +4380,22 @@ components:
       required:
       - kind
       - reply
+    Attachment:
+      type: object
+      properties:
+        fileId: *id004
+        kind:
+          type: string
+          enum:
+          - photo
+        mimeType: *id001
+        sizeBytes:
+          type: integer
+        uploadedAt: *id005
+      additionalProperties: false
+      required:
+      - fileId
+      - mimeType
   responses:
     Error400:
       description: Error (400). See error codes in API_Error_Standards.md

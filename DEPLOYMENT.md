@@ -12,7 +12,7 @@ This guide documents all production configuration requirements, hosting topologi
 Browser (HTTPS / WSS)
   ├──▶ Static SPA Host (Vercel or Nginx container)
   │      └─ Built Vite assets (`dist/`), code-split routes, Service Worker (`sw.js`)
-  └──▶ Backend API Container (Render Web Service or Docker `node:20-alpine`)
+  └──▶ Backend API Container (Render Web Service or Docker `node:22-alpine`)
          ├─ Non-root `resqnet` user, `/api/v1/health/ready` & `/api/v1/health/live`
          ├─ Connects via TLS + SCRAM-SHA to MongoDB Atlas Replica Set (`rs0`)
          └─ Optional outbound HTTPS call to Google Gemini classification API (disabled by default)
@@ -109,7 +109,7 @@ npm run migrate:status         # Verify all migrations show as applied
 
 ### Step 3: Deploy Backend (`backend/Dockerfile` on Render)
 - **Root Directory:** `backend`
-- **Runtime:** Docker (`backend/Dockerfile`) — multi-stage `node:20-alpine` running as non-root user `resqnet`, exposing port `5000`.
+- **Runtime:** Docker (`backend/Dockerfile`) — multi-stage `node:22-alpine` running as non-root user `resqnet`, exposing port `5000`.
 - **Health Check Path:** `/api/v1/health/ready`
 - **Environment Variables:** Configure all required variables from Section 2, including:
   - `NODE_ENV=production`
@@ -142,10 +142,7 @@ Starts a single-node `mongo:7` replica set (`--replSet rs0`, bound strictly to `
 cp backend/.env.example backend/.env
 docker compose up --build
 ```
-Note: On first initialization of a fresh local `mongo_data` volume, initialize the replica set if not already initiated:
-```bash
-docker exec -it resqnet-mongo mongosh -u "${MONGO_ROOT_USER:-resqnet}" -p "${MONGO_ROOT_PASS:-dev-only-change-me}" --authenticationDatabase admin --eval "rs.initiate()"
-```
+The `mongo` service's healthcheck initiates the single-node replica set (`rs0`) automatically on first start, and the backend container is given `MONGO_URI=mongodb://mongo:27017/resqnet?replicaSet=rs0`. MongoDB in this development compose file runs without authentication (a replica set with authentication needs a shared keyFile) and is bound to `127.0.0.1` only; never reuse it for production. The Docker setup could not be built or started in the QA environment (no access to Docker Hub), so treat it as unverified.
 
 ### Hardened Production Compose (`docker-compose.prod.yml`)
 Builds both production containers (`backend/Dockerfile` and `frontend/Dockerfile.prod` running `nginxinc/nginx-unprivileged:alpine` on port `8080` with `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, and `Permissions-Policy` headers):
@@ -156,15 +153,16 @@ Builds both production containers (`backend/Dockerfile` and `frontend/Dockerfile
 ```bash
 VITE_API_URL=https://api.example.org/api/v1 docker compose -f docker-compose.prod.yml up --build -d
 ```
-Ensure `MONGO_URI` inside `backend/.env` points to your external TLS/replica-set database before starting `docker-compose.prod.yml`.
+Ensure `MONGO_URI` inside `backend/.env` points to your external TLS/replica-set database before starting `docker-compose.prod.yml`, and run `docker compose -f docker-compose.prod.yml run --rm backend node scripts/migrate.js` first: in production the API refuses to start until every migration has been applied.
 
 ---
 
 ## 5. Database Migrations, Contract Cleanup & Rollback Strategy
 
-Migrations live in `backend/scripts/migrations/` (`000`–`012`) and are executed idempotently by `backend/scripts/migrate.js`:
+Migrations live in `backend/scripts/migrations/` (`000`–`013`) and are executed idempotently by `backend/scripts/migrate.js`:
 - **Concurrency Locking:** `migrate.js` acquires an exclusive `_id: "lock"` document in the `migrations` collection (30-minute stale lock recovery) so concurrent container boots do not run duplicate migrations.
 - **Expand/Index Migrations (`000`–`011`):** Non-destructive backfills (`revision`, timeline normalisation, `IncidentVote` extraction, derived severity/trust fields, GridFS document migration, and index synchronization via `011-indexes-sync.js`). Safe to re-run against running traffic during zero-downtime rollouts.
+- **Vote collection name (`013-incident-votes-collection-name.js`):** builds before this release stored live votes in the pluralised `incidentvotes` collection. `013` moves them into `incident_votes` (newest vote per incident and voter wins), recomputes `crowdSummary` for affected incidents and drops `incidentvotes`. Trust scores refresh on the next vote or decision for each incident. Back up first, like any data migration; an older application build deployed after `013` would read and write `incidentvotes` again, so roll back with the backup, not the code alone.
 - **Destructive Contract Cleanup (`012-contract-remove-deprecated-fields.js`):** Permanently unsets deprecated top-level legacy fields (`crowdVotes`, `imageUrl`, `refreshTokenHash`, `verificationDocument`, `location`, `safetyStatus`).
   - **Rule:** Take a full `mongodump` or Atlas snapshot immediately beforehand and execute `012` only after confirming zero remaining legacy `/api/*` client traffic.
 
